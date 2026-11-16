@@ -19,7 +19,7 @@
     "study-sms": "node --env-file=.env.local scripts/study-sms.mjs",
     "study-voice": "node --env-file=.env.local scripts/study-voice.mjs",
     "supabase:types": "supabase login && supabase gen types typescript --project-id qihsgnfjqmkjmoowyfbn --schema public > src/types/supabase.ts",
-    "test:dashboard": "node --test tests/study-dashboard.test.mjs tests/local-date-time.test.mjs"
+    "test:dashboard": "node --test tests/study-dashboard.test.mjs tests/study-dashboard-ui.test.mjs tests/local-date-time.test.mjs"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",

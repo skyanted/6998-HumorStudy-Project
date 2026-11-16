@@ -338,6 +338,7 @@ function createScenario({
     "@/lib/study-participation": participationModule,
     "@/components/CompletedStudy": loadModule("src/components/CompletedStudy.tsx", {
       "@/lib/study-stats": statsModule,
+      "@/components/LocalDateTime": imports["@/components/LocalDateTime"],
     }),
   });
   imports["@/lib/study-dashboard-model"] = loadModule("src/lib/study-dashboard-model.ts");
@@ -580,6 +581,7 @@ test("reopening a completed study shows saved stats without loading captions or 
   assert.match(html, /33.3%/);
   assert.match(html, /1,200 ms/);
   assert.match(html, /2,000 ms/);
+  assert.match(html, /Completed<\/p><p[^>]*><time dateTime="2026-10-01T13:00:00Z"/);
   assert.doesNotMatch(html, /Start Study|Continue Study|End Study|No captions/);
   assert.deepEqual(scenario.captionLoads, []);
 });

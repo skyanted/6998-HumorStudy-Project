@@ -1,4 +1,6 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import type { StudyParticipation } from "@/lib/study-participation";
 import { parseStudyStats } from "@/lib/study-stats";
 
@@ -27,6 +29,7 @@ export function CompletedStudy({ participation }: { participation: StudyParticip
               <StatCard label="Upvote percentage" value={`${percentage}%`} />
               <StatCard label="Captions liked" value={stats.likedCount.toLocaleString("en-US")} />
               <StatCard label="Captions viewed" value={stats.viewedCount.toLocaleString("en-US")} />
+              <StatCard label="Completed" value={participation.ended_at ? <LocalDateTime value={participation.ended_at} /> : "—"} compact />
             </div>
           ) : (
             <p role="status" className="mt-6 text-sm text-[var(--muted)]">Stats weren&apos;t saved for this completed study.</p>
@@ -46,11 +49,11 @@ function formatMilliseconds(milliseconds: number | null) {
   return milliseconds === null ? "—" : `${milliseconds.toLocaleString("en-US")} ms`;
 }
 
-function StatCard({ label, value }: { label: string; value: string }) {
+function StatCard({ label, value, compact = false }: { label: string; value: ReactNode; compact?: boolean }) {
   return (
     <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-muted)] px-4 py-4 shadow-inner">
       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--soft)]">{label}</p>
-      <p className="mt-2 text-2xl font-bold leading-none text-[var(--foreground)] sm:text-[28px]">{value}</p>
+      <p className={compact ? "mt-2 text-sm font-semibold leading-6 text-[var(--foreground)] sm:text-base" : "mt-2 text-2xl font-bold leading-none text-[var(--foreground)] sm:text-[28px]"}>{value}</p>
     </div>
   );
 }

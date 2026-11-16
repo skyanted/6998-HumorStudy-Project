@@ -8,6 +8,17 @@
   --soft: rgba(255, 245, 204, 0.6);
   --accent: #fbbf24;
   --study-marker: #fbbf24;
+  --study-status-surface: #0a0a0a;
+  --study-status-fill: 10%;
+  --study-status-border: 50%;
+  --study-status-completed-text: var(--study-status-completed);
+  --study-status-overdue-text: var(--study-status-overdue);
+  --study-status-pending-text: var(--study-status-pending);
+  /* Status meanings stay green/red/yellow in every theme.
+     Text contrast and surface brightness adapt to the surrounding theme. */
+  --study-status-completed: #86efac;
+  --study-status-overdue: #fda4af;
+  --study-status-pending: #fcd34d;
   --accent-strong: #f59e0b;
   --accent-contrast: #0f0c05;
   --page-background:
@@ -58,6 +69,12 @@
     --soft: #6b7280;
     --accent: #f59e0b;
   --study-marker: #92400e;
+  --study-status-surface: #ffffff;
+  --study-status-fill: 40%;
+  --study-status-border: 75%;
+  --study-status-completed-text: #14532d;
+  --study-status-overdue-text: #991b1b;
+  --study-status-pending-text: #6b5600;
     --accent-strong: #eab308;
     --accent-contrast: #0f172a;
     --page-background:
@@ -103,6 +120,12 @@
   --soft: #6b7280;
   --accent: #f59e0b;
   --study-marker: #92400e;
+  --study-status-surface: #ffffff;
+  --study-status-fill: 40%;
+  --study-status-border: 75%;
+  --study-status-completed-text: #14532d;
+  --study-status-overdue-text: #991b1b;
+  --study-status-pending-text: #6b5600;
   --accent-strong: #eab308;
   --accent-contrast: #0f172a;
   --page-background:
@@ -147,6 +170,12 @@
   --soft: rgba(255, 245, 204, 0.6);
   --accent: #fbbf24;
   --study-marker: #fbbf24;
+  --study-status-surface: #0a0a0a;
+  --study-status-fill: 10%;
+  --study-status-border: 50%;
+  --study-status-completed-text: var(--study-status-completed);
+  --study-status-overdue-text: var(--study-status-overdue);
+  --study-status-pending-text: var(--study-status-pending);
   --accent-strong: #f59e0b;
   --accent-contrast: #0f0c05;
   --page-background:

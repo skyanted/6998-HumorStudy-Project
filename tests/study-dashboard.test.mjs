@@ -39,3 +39,66 @@ test('completed snapshots survive study edits; absent snapshots stay unknown',as
  const tables={studies:[study(1),study(2)],study_participations:[{profile_id:'me',study_id:1,started_at:'2026-10-01',ended_at:'2026-10-02',completion_stats:{likedCount:2,viewedCount:4,medianVoteTimeMs:null,medianNavigationTimeMs:null}},{profile_id:'me',study_id:2,started_at:'2026-10-01',ended_at:'2026-10-02',completion_stats:null}]};
  const result=await loader.fetchStudyDashboard(client(tables),'me');assert.equal(result.studies[0].reviewed,4);assert.equal(result.studies[0].total,4);assert.equal(result.studies[1].reviewed,null);
 });
+
+test('academic terms change at New York midnight, including summer and year rollover', () => {
+  const term = value => model.currentSemester(Date.parse(value));
+  assert.equal(term('2026-08-01T03:59:59Z').label, '2026 Summer');
+  assert.deepEqual(term('2026-08-01T04:00:00Z'), { label: '2026 Fall', start: '2026-08-01', end: '2027-01-01' });
+  assert.equal(term('2027-01-01T04:59:59Z').label, '2026 Fall');
+  assert.deepEqual(term('2027-01-01T05:00:00Z'), { label: '2027 Spring', start: '2027-01-01', end: '2027-06-01' });
+  assert.equal(term('2027-06-01T03:59:59Z').label, '2027 Spring');
+  assert.equal(term('2027-06-01T04:00:00Z').label, '2027 Summer');
+});
+test('Past and Calendar exclude previous semesters regardless of participation', () => {
+  const rows = [
+    dashboard(1, { end_datetime_utc: '2026-07-31T23:59:59-04:00' }),
+    dashboard(2, { end_datetime_utc: '2026-08-01T00:00:00-04:00' }),
+    dashboard(3, { end_datetime_utc: '2026-11-05T23:59:59-05:00' }),
+    dashboard(4, { end_datetime_utc: '2026-11-20T23:59:59-05:00' }),
+    dashboard(5, { end_datetime_utc: '2025-11-05T23:59:59-05:00', startedAt: '2025-11-01', completedAt: '2025-11-02' }),
+  ];
+  const result = model.dashboardStudies(rows, now);
+  assert.equal(result.semester.label, '2026 Fall');
+  assert.deepEqual(result.past.map(s => s.id), [3, 2]);
+  assert.deepEqual(result.current.map(s => s.id), [4]);
+  assert.deepEqual(result.calendar.map(s => s.id), [4, 3, 2]);
+  // Deadline decides the term, even for a study that opens before August.
+  assert.equal(model.dashboardStudies([dashboard(6, { start_datetime_utc: '2026-07-01', end_datetime_utc: '2026-08-02' })], now).past.length, 1);
+});
+test('semester switching removes the previous Fall while preserving Current and Upcoming logic', () => {
+  const result = model.dashboardStudies([
+    dashboard(1, { end_datetime_utc: '2026-12-31T23:59:59-05:00' }),
+    dashboard(2, { end_datetime_utc: '2027-01-02T00:00:00-05:00' }),
+    dashboard(3, { start_datetime_utc: '2027-01-10T00:00:00-05:00', end_datetime_utc: '2027-01-20T00:00:00-05:00' }),
+    dashboard(4),
+  ], Date.parse('2027-01-03T12:00:00Z'));
+  assert.deepEqual(result.past.map(s => s.id), [2]);
+  assert.deepEqual(result.current.map(s => s.id), [3, 4]);
+  assert.equal(model.studyStatus(result.current[0], Date.parse('2027-01-03T12:00:00Z')), 'Upcoming');
+});
+test('status colors have a shared meaning and deadlines use local hours and minutes', () => {
+  assert.equal(model.studyStatusTone('Completed'), 'completed');
+  assert.equal(model.studyStatusTone('In progress'), 'pending');
+  assert.equal(model.studyStatusTone('Ended · Incomplete'), 'overdue');
+  assert.notEqual(model.studyStatusTone('Not started'), model.studyStatusTone('Completed'));
+  assert.equal(model.studyDueTime('2026-11-13T04:59:00Z', 'America/New_York'), '11:59 pm');
+  assert.equal(model.studyDueTime('2026-11-12T21:10:00Z', 'America/New_York'), '4:10 pm');
+  assert.equal(model.studyDueTime('2026-11-12T21:10:00Z', 'Asia/Shanghai'), '5:10 am');
+});
+
+test('all statuses use exactly three colors, with completion winning over expiry', () => {
+  const cases = [
+    ['Completed', 'completed'],
+    ['Ended · Incomplete', 'overdue'],
+    ['Ended · Not started', 'overdue'],
+    ['Not started', 'pending'],
+    ['In progress', 'pending'],
+    ['Upcoming', 'pending'],
+    ['Status unavailable', 'pending'],
+  ];
+  for (const [status, tone] of cases) assert.equal(model.studyStatusTone(status), tone);
+  assert.deepEqual([...new Set(cases.map(([status]) => model.studyStatusTone(status)))].sort(), ['completed', 'overdue', 'pending']);
+  const expired = { end_datetime_utc: '2026-11-01T12:00:00Z' };
+  assert.equal(model.studyStatusTone(model.studyStatus(dashboard(1, expired), now)), 'overdue');
+  assert.equal(model.studyStatusTone(model.studyStatus(dashboard(1, { ...expired, startedAt: '2026-10-01', completedAt: '2026-10-02' }), now)), 'completed');
+});
