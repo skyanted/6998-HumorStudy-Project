@@ -102,3 +102,20 @@ test('all statuses use exactly three colors, with completion winning over expiry
   assert.equal(model.studyStatusTone(model.studyStatus(dashboard(1, expired), now)), 'overdue');
   assert.equal(model.studyStatusTone(model.studyStatus(dashboard(1, { ...expired, startedAt: '2026-10-01', completedAt: '2026-10-02' }), now)), 'completed');
 });
+
+test('status filtering forms a union, preserves order and leaves the source unchanged', () => {
+  const rows = [
+    dashboard(1, { startedAt: '2026-11-01' }),
+    dashboard(2, { startedAt: '2026-11-01', completedAt: '2026-11-02' }),
+    dashboard(3, { end_datetime_utc: '2026-11-01' }),
+    dashboard(4, { end_datetime_utc: '2026-11-01', startedAt: '2026-10-31' }),
+    dashboard(5, { start_datetime_utc: '2026-11-20' }),
+  ];
+  assert.deepEqual(model.filterStudiesByStatus(rows, [], now).map(s => s.id), [1, 2, 3, 4, 5]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['pending'], now).map(s => s.id), [1, 5]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['completed'], now).map(s => s.id), [2]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['overdue'], now).map(s => s.id), [3, 4]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['completed', 'overdue'], now).map(s => s.id), [2, 3, 4]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['pending', 'completed', 'overdue'], now).map(s => s.id), [1, 2, 3, 4, 5]);
+  assert.deepEqual(rows.map(s => s.id), [1, 2, 3, 4, 5]);
+});

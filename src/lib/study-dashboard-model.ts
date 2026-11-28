@@ -53,6 +53,13 @@ export function studyStatusTone(status: ReturnType<typeof studyStatus>) {
   return 'pending';
 }
 
+export type StudyFilter = ReturnType<typeof studyStatusTone>;
+
+export function filterStudiesByStatus(studies: DashboardStudy[], selected: StudyFilter[], now: number) {
+  if (!selected.length) return studies;
+  return studies.filter(study => selected.includes(studyStatusTone(studyStatus(study, now))));
+}
+
 export function studyDueTime(value: string, zone: string) {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: true,

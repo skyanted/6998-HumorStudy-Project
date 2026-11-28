@@ -1,15 +1,21 @@
 "use client";
 
 import Link, { useLinkStatus } from 'next/link';
+import { ArchiveBoxIcon, CalendarDaysIcon, ChartBarIcon, ClockIcon, FunnelIcon } from '@heroicons/react/24/outline';
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ComponentProps } from 'react';
 import { AccountMenu } from './AccountMenu';
 import { LocalDateTime } from './LocalDateTime';
-import { calendarDay, dashboardStudies, studyDueTime, studyPeriod, studyStatus, studyStatusTone, type DashboardStudy } from '@/lib/study-dashboard-model';
+import { calendarDay, dashboardStudies, filterStudiesByStatus, studyDueTime, studyPeriod, studyStatus, studyStatusTone, type DashboardStudy, type StudyFilter } from '@/lib/study-dashboard-model';
 import './study-dashboard.css';
 
 const subscribe = () => () => {};
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const serverZone = () => 'UTC';
+const filterOptions: { value: StudyFilter; label: string }[] = [
+  { value: 'pending', label: 'Available to do' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'overdue', label: 'Ended' },
+];
 
 type Props = {
   studies: DashboardStudy[];
@@ -32,10 +38,16 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
   const [month, setMonth] = useState<string | null>(null);
   const shownMonth = month ?? today.slice(0, 7);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [filters, setFilters] = useState<StudyFilter[]>([]);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
   const cardRefs = useRef(new Map<number, HTMLElement>());
   const listRef = useRef<HTMLDivElement>(null);
   const { current, past, semester, calendar } = dashboardStudies(studies, now);
-  const visible = period === 'current' ? current : past;
+  const periodStudies = period === 'current' ? current : past;
+  const visible = filterStudiesByStatus(periodStudies, filters, now);
+  const noMatches = periodStudies.length > 0 && visible.length === 0;
   const byDay = new Map<string, DashboardStudy[]>();
   for (const study of calendar) {
     if (!study.end_datetime_utc) continue;
@@ -64,6 +76,39 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
     return () => cancelAnimationFrame(frame);
   }, [view, period, selectedId]);
 
+  useEffect(() => {
+    if (!filterOpen || view !== 'progress') return;
+    const closeOnOutside = (event: Event) => {
+      if (event.target instanceof Node && !filterRef.current?.contains(event.target)) setFilterOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setFilterOpen(false);
+      filterButtonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', closeOnOutside);
+    document.addEventListener('focusin', closeOnOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside);
+      document.removeEventListener('focusin', closeOnOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [filterOpen, view]);
+
+  function toggleFilter(value: StudyFilter) {
+    setFilters(previous => previous.includes(value) ? previous.filter(item => item !== value) : [...previous, value]);
+    setSelectedId(null);
+    listRef.current?.scrollTo({ top: 0 });
+  }
+  function clearFilters() {
+    setFilters([]);
+    setFilterOpen(false);
+    setSelectedId(null);
+    listRef.current?.scrollTo({ top: 0 });
+  }
+
   const monthDate = new Date(shownMonth + '-01T12:00:00Z');
   const first = new Date(monthDate);
   first.setUTCDate(1 - (first.getUTCDay() + 6) % 7);
@@ -78,6 +123,8 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
     setMonth(date.toISOString().slice(0, 7));
   }
   function locate(study: DashboardStudy) {
+    if (filters.length && !filters.includes(studyStatusTone(studyStatus(study, now)))) setFilters([]);
+    setFilterOpen(false);
     setSelectedId(study.id);
     setPeriod(studyPeriod(study, now));
     setView('progress');
@@ -87,7 +134,8 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
     <header className="sd-header">
       <span className="sd-brand">Humor Study</span>
       <nav aria-label="View" className="sd-views">
-        {(['progress', 'calendar'] as const).map(v => <TransitionButton key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+        {(['progress', 'calendar'] as const).map(v => <TransitionButton key={v} aria-label={v === 'progress' ? 'Progress' : 'Calendar'} aria-pressed={view === v} onClick={() => { setView(v); setFilterOpen(false); }}>
+          {v === 'progress' ? <ChartBarIcon className="sd-nav-icon" aria-hidden="true" /> : <CalendarDaysIcon className="sd-nav-icon" aria-hidden="true" />}
           {v === 'progress' ? 'Progress' : 'Calendar'}
         </TransitionButton>)}
       </nav>
@@ -99,16 +147,33 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
       </div> : <>
         {progressError && <p role="alert" className="sd-error">Some progress information couldn&apos;t be loaded. <button onClick={() => window.location.reload()}>Try again</button></p>}
         {view === 'progress' ? <section className="sd-progress" aria-label="Study progress">
-          <div className="sd-tabs" role="tablist" aria-label="Study period">
+          <div className="sd-progress-toolbar">
+            <div className="sd-tabs" role="tablist" aria-label="Study period">
             {(['current', 'past'] as const).map(p => <TransitionButton role="tab" id={'tab-' + p} aria-controls="study-cards" aria-selected={period === p} key={p} onClick={() => {
-              setPeriod(p); setSelectedId(null); listRef.current?.scrollTo({ top: 0 });
+              setPeriod(p); setFilters([]); setSelectedId(null); setFilterOpen(false); listRef.current?.scrollTo({ top: 0 });
             }}>
-              {p === 'current' ? 'Current' : 'Past'} <span>{p === 'current' ? current.length : past.length}</span>
+              {p === 'current' ? <ClockIcon className="sd-nav-icon" aria-hidden="true" /> : <ArchiveBoxIcon className="sd-nav-icon" aria-hidden="true" />}
+              {p === 'current' ? 'Current' : 'Past'} <span className="sd-tab-count">{p === 'current' ? current.length : past.length}</span>
             </TransitionButton>)}
+            </div>
+            <div className="sd-filter" ref={filterRef}>
+              <button className="sd-filter-toggle" ref={filterButtonRef} aria-label={filters.length ? `Filter studies, ${filters.length} selected` : 'Filter studies'} aria-expanded={filterOpen} aria-controls="study-filter-options" data-active={filters.length > 0} onClick={() => setFilterOpen(!filterOpen)}>
+                {filters.length > 0 && <span className="sd-filter-count" aria-hidden="true">{filters.length}</span>}
+                <FunnelIcon className="sd-nav-icon" aria-hidden="true" />
+                Filter
+              </button>
+              {filterOpen && <div className="sd-filter-options" id="study-filter-options" role="group" aria-label="Study status filters">
+                {filterOptions.map(option => <label className="sd-filter-option" key={option.value}>
+                  <input type="checkbox" value={option.value} checked={filters.includes(option.value)} onChange={() => toggleFilter(option.value)} />
+                  <span className="sd-badge sd-filter-status" data-tone={option.value}>{option.label}</span>
+                </label>)}
+              </div>}
+            </div>
           </div>
           <div className="sd-cards" id="study-cards" role="tabpanel" aria-labelledby={'tab-' + period} ref={listRef}>
             {!visible.length ? <div className="glass-panel sd-empty">
-              <h2>{period === 'current' ? 'No current studies' : `No past studies for ${semester.label}`}</h2>
+              <h2>{noMatches ? (period === 'past' ? `No matching studies for ${semester.label}` : 'No matching studies') : (period === 'current' ? 'No current studies' : `No past studies for ${semester.label}`)}</h2>
+              {noMatches && <button onClick={clearFilters}>Clear filters</button>}
             </div> : <>
               <div className="sd-card-list">{visible.map(study => {
                 const status = studyStatus(study, now);
