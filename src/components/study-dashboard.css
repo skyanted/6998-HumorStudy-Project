@@ -30,3 +30,65 @@
 @media(max-width:360px){.sd-progress-toolbar{gap:4px}.sd-tabs{gap:8px}.sd-tabs button{font-size:12px;gap:4px;padding-right:0}.sd-tabs .sd-nav-icon{width:14px;height:14px;flex-basis:14px}.sd-tabs .sd-tab-count{font-size:10px;padding:2px 4px}}
 
 @media(max-width:380px){.sd-filter-toggle{font-size:14px;gap:5px}}@media(max-width:360px){.sd-filter-toggle{font-size:12px;gap:4px}.sd-filter-toggle .sd-nav-icon{width:14px;height:14px;flex-basis:14px}.sd-filter-count{font-size:10px;padding:2px 4px}}
+
+/* Compact cards: dates carry the hierarchy; progress and action share one row. */
+.sd-card{padding:16px 22px;border-radius:18px}
+.sd-card h2{font-size:20px}
+.sd-dates{grid-template-columns:minmax(100px,.7fr) minmax(0,1.3fr) minmax(0,1.3fr);margin:16px 0 18px;gap:24px}
+.sd-dates dt{letter-spacing:1.2px;margin-bottom:5px}
+.sd-metric dd{border:0;background:none;border-radius:0;padding:0;min-width:0;align-items:flex-start;justify-content:flex-start;font-size:26px;line-height:1.2}
+.sd-date dd{display:block;border:0;background:none;border-radius:0;padding:0;color:var(--foreground)}
+.sd-date-trigger{display:inline-flex;align-items:center;gap:8px;text-align:left;width:fit-content;max-width:100%;padding:3px 5px;margin:-3px -5px;border:1px solid transparent;background:none;color:var(--foreground);border-radius:6px;transition:border-color .12s ease,background-color .12s ease}
+.sd-date-trigger time{display:flex;flex-direction:column;min-width:0}
+.sd-date-trigger strong{font-size:18px;font-weight:650;line-height:1.35;letter-spacing:-.3px}
+.sd-date-trigger time>span{font-size:12px;font-weight:400;color:var(--muted);line-height:1.6}
+.sd-date-trigger svg{width:16px;height:16px;flex:0 0 16px;color:var(--soft)}
+.sd-date-trigger:hover{border-color:color-mix(in srgb,var(--foreground) 15%,transparent);background:color-mix(in srgb,var(--foreground) 3%,transparent)}
+.sd-date-trigger:hover svg{color:var(--foreground)}
+.sd-card-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 36px;align-items:center;gap:6px 20px;margin-top:auto}
+.sd-progress-track{display:contents}
+.sd-card-footer .sd-count{grid-column:1;grid-row:1;margin:0}
+.sd-card-footer .sd-bar{grid-column:1;grid-row:2;height:24px}
+.sd-card-bottom{grid-column:2;grid-row:2;padding:0;margin:0;min-height:36px;flex-shrink:0}
+.sd-card-footer .sd-action{height:36px}
+.sd-card-footer .sd-muted{grid-column:1;grid-row:2;margin:0;min-height:36px;display:flex;align-items:center}
+ .sd-date-preview{pointer-events:none;position:fixed;z-index:80;width:252px;max-width:calc(100vw - 24px);overflow-y:auto;padding:12px;box-sizing:border-box;border:1px solid var(--menu-border);border-radius:14px;background:var(--menu-surface);color:var(--foreground);box-shadow:var(--panel-shadow);backdrop-filter:blur(16px);transform-origin:50% 20%;animation:sd-preview-pop .22s cubic-bezier(.2,.8,.3,1.2) both}
+.sd-preview-calendar{display:block;width:100%;height:auto;overflow:visible}
+.sd-preview-month{fill:var(--foreground);font-size:13px;font-weight:600}
+.sd-preview-weekday{fill:var(--muted);font-size:10px;text-anchor:middle}
+.sd-preview-number{fill:var(--foreground);font-size:12px;text-anchor:middle;dominant-baseline:central}
+.sd-preview-range{fill:color-mix(in srgb,var(--accent) 18%,transparent)}
+.sd-preview-outside{fill:var(--soft)}
+.sd-preview-active{fill:var(--accent)}
+.sd-preview-active-number{fill:var(--accent-contrast);font-weight:700}
+.sd-preview-other{fill:color-mix(in srgb,var(--accent) 18%,transparent);stroke:var(--accent);stroke-width:1.5}
+.sd-preview-today-number{fill:light-dark(#1d4ed8,#7dd3fc);font-weight:700}
+.sd-preview-active-number.sd-preview-today-number{fill:#1d4ed8}
+@keyframes sd-preview-pop{from{opacity:0;transform:translateY(5px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.sd-date-preview{animation:none}}
+.sd-calendar{overflow:hidden}
+.sd-calendar[data-direction=next]{--sd-month-offset:24px}
+.sd-calendar[data-direction=previous]{--sd-month-offset:-24px}
+.sd-calendar[data-direction] .sd-days,.sd-calendar[data-direction] .sd-month-title{animation:sd-month-in .24s ease-out both}
+@keyframes sd-month-in{from{opacity:0;transform:translateX(var(--sd-month-offset))}to{opacity:1;transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.sd-calendar[data-direction] .sd-days,.sd-calendar[data-direction] .sd-month-title{animation:none}}
+@media(max-width:600px){
+  .sd-card{padding:14px 16px}
+  .sd-dates{grid-template-columns:1fr 1fr;gap:12px 16px;margin:12px 0 16px}
+  .sd-dates .sd-metric{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+  .sd-metric dt{margin:0}.sd-metric dd{font-size:18px;line-height:1.3}
+  .sd-date-trigger strong{font-size:16px}.sd-date-trigger{gap:5px}
+  .sd-card-footer{column-gap:12px}
+}
+@media(max-width:380px){.sd-date-trigger svg{display:none}.sd-date-trigger strong{font-size:15px}.sd-card-footer{column-gap:8px}.sd-card-footer .sd-action{width:120px;flex-basis:120px}}
+
+/* The dwell ring completes immediately before the preview scales into view. */
+.sd-date-icon{position:relative;display:grid;place-items:center;width:28px;height:28px;flex:0 0 28px}
+.sd-date-icon>svg:not(.sd-date-dwell){width:16px;height:16px}
+.sd-date-trigger .sd-date-dwell{position:absolute;inset:0;width:28px;height:28px;color:var(--accent);transform:rotate(-90deg);pointer-events:none}
+.sd-date-dwell circle{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:0}
+.sd-date-trigger[data-preview-phase=waiting] .sd-date-dwell circle{opacity:1;animation:sd-date-dwell linear both}
+.sd-date-trigger[data-preview-phase=open] .sd-date-dwell circle{opacity:1;stroke-dashoffset:0}
+@keyframes sd-date-dwell{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@media(max-width:380px){.sd-date-icon{display:none}}
+@media(prefers-reduced-motion:reduce){.sd-date-trigger[data-preview-phase=waiting] .sd-date-dwell circle{animation:none;stroke-dashoffset:0;opacity:.4}}

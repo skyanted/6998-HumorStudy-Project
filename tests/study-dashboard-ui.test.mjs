@@ -6,16 +6,16 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import React from 'react';
 import ts from 'typescript';
 const require = createRequire(import.meta.url);
-function load(path, imports = {}) {
+function load(path, imports = {}, scope = {}) {
   const out = ts.transpileModule(readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }, fileName: path,
   }).outputText;
   const mod = { exports: {} };
-  new Function('require', 'module', 'exports', out)(name => Object.hasOwn(imports, name) ? imports[name] : require(name), mod, mod.exports);
+  new Function('require', 'module', 'exports', ...Object.keys(scope), out)(name => Object.hasOwn(imports, name) ? imports[name] : require(name), mod, mod.exports, ...Object.values(scope));
   return mod.exports;
 }
 const model = load('src/lib/study-dashboard-model.ts');
-const localDate = load('src/components/LocalDateTime.tsx');
+const datePreview = load('src/components/StudyDatePreview.tsx', { '@/lib/study-dashboard-model': model });
 const row = (id, extra = {}) => ({ id, slug: null, description: null, is_private: false,
   start_datetime_utc: '2026-11-01T12:00:00Z', end_datetime_utc: '2026-11-20T22:00:00Z',
   startedAt: null, completedAt: null, total: 6, reviewed: 0, participationKnown: true, ...extra });
@@ -38,7 +38,7 @@ function dashboard(rows = studies) {
   };
   const { StudyDashboard } = load('src/components/StudyDashboard.tsx', {
     react: hooks, '@/lib/study-dashboard-model': model, './AccountMenu': { AccountMenu: () => null },
-    './LocalDateTime': localDate, './study-dashboard.css': {},
+    './StudyDatePreview': datePreview, './study-dashboard.css': {},
   });
   const tree = () => { cursor = 0; return StudyDashboard({ studies: rows, error: false, progressError: false, now: '2026-11-15T18:00:00Z', displayName: 'Participant', signOutAction: async () => {} }); };
   function find(node, predicate) {
@@ -46,12 +46,12 @@ function dashboard(rows = studies) {
     if (predicate(node)) return node;
     for (const child of React.Children.toArray(node.props?.children)) { const found = find(child, predicate); if (found) return found; }
   }
-  function interact(predicate, handler) {
+  function interact(predicate, handler, ...args) {
     const control = find(tree(), predicate);
     assert.ok(control, 'control must exist');
-    control.props[handler]();
+    control.props[handler](...args);
   }
-  return { html: () => renderToStaticMarkup(tree()), click: predicate => interact(predicate, 'onClick'), change: predicate => interact(predicate, 'onChange') };
+  return { html: () => renderToStaticMarkup(tree()), click: predicate => interact(predicate, 'onClick'), change: predicate => interact(predicate, 'onChange'), navigateDate: (label, day) => interact(node => node.type === datePreview.StudyDatePreview && node.props.label === label, 'onNavigate', day) };
 }
 test('Past shows current term, a colored completed badge and stats link without the completion timestamp', () => {
   const app = dashboard();
@@ -159,4 +159,199 @@ test('Calendar remains unfiltered and clears excluding filters when locating a s
   assert.match(html, /aria-labelledby="tab-past"/);
   assert.match(html, /sd-selected"><div class="sd-card-top"><h2>Study ID: 2<\/h2>/);
   assert.doesNotMatch(html, /class="sd-filter-count"/);
+});
+
+
+test('calendar navigation crosses years in both directions and Today restores the current month', () => {
+  const app = dashboard();
+  app.click(node => node.props?.['aria-label'] === 'Calendar');
+  app.click(node => node.props?.['aria-label'] === 'Next month');
+  assert.match(app.html(), /December/);
+  app.click(node => node.props?.['aria-label'] === 'Next month');
+  let html = app.html();
+  assert.match(html, /sd-year">2027/);
+  assert.match(html, /January/);
+  assert.match(html, /data-direction="next"/);
+  app.click(node => node.props?.['aria-label'] === 'Previous month');
+  html = app.html();
+  assert.match(html, /sd-year">2026/);
+  assert.match(html, /December/);
+  assert.match(html, /data-direction="previous"/);
+  app.click(node => node.type === 'button' && node.props.children === 'Today');
+  html = app.html();
+  assert.match(html, /November/);
+  assert.match(html, /aria-current="date" aria-pressed="true" aria-label="2026-11-15"/);
+});
+
+test('date preview has deterministic initial markup and preserves the original timestamp', () => {
+  const { StudyDatePreview } = datePreview;
+  const html = renderToStaticMarkup(React.createElement(StudyDatePreview, { value: '2027-01-01T02:30:00Z', label: 'End', today: '2026-12-03', startValue: null, endValue: '2027-01-01T02:30:00Z', onNavigate: () => {} }));
+  assert.match(html, /End: 2027-01-01, 02:30 UTC. Open calendar/);
+  assert.match(html, /dateTime="2027-01-01T02:30:00Z"/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.doesNotMatch(html, /role="tooltip"/);
+});
+
+
+test('clicking either study date opens its exact day in Calendar', () => {
+  for (const [label, day] of [['Start', '2026-11-01'], ['End', '2026-11-20']]) {
+    const app = dashboard([studies[0]]);
+    app.navigateDate(label, day);
+    const html = app.html();
+    assert.match(html, /aria-label="Study calendar"/);
+    assert.ok(html.includes(`aria-pressed="true" aria-label="${day}`));
+  }
+});
+
+test('preview shows a complete month, at most one extra week, and clipped bands for long ranges', () => {
+  const { dateRangeLayout } = datePreview;
+  const one = dateRangeLayout('2026-12-01', '2026-12-04', '2026-12-05');
+  assert.equal(one.rows, 5);
+  assert.equal(one.days.length, 35);
+  assert.equal(one.bands.length, 1);
+  assert.ok(one.days.some(day => day.day === '2026-12-31'));
+  const screenshot = dateRangeLayout('2026-12-28', '2027-01-02', '2026-12-06');
+  assert.equal(screenshot.title, 'Dec 2026');
+  assert.equal(screenshot.rows, 5);
+  assert.equal(screenshot.bands.length, 1);
+  assert.equal(screenshot.days.find(day => day.day === '2026-12-28').outside, false);
+  assert.equal(screenshot.days.find(day => day.day === '2027-01-02').outside, true);
+  const cross = dateRangeLayout('2026-12-28', '2027-01-10', '2026-12-05');
+  assert.equal(cross.rows, 6);
+  assert.equal(cross.title, 'Dec 2026');
+  assert.equal(cross.bands.length, 2);
+  assert.equal(cross.bands[0].x + cross.bands[0].width, 224);
+  assert.equal(cross.bands[1].x, 0);
+  assert.equal(cross.days.find(day => day.day === '2027-01-10').outside, true);
+  assert.equal(cross.days.find(day => day.day === '2026-12-28').outside, false);
+  const previousWeek = dateRangeLayout('2026-11-23', '2026-12-01', '2026-12-06');
+  assert.equal(previousWeek.title, 'Dec 2026');
+  assert.equal(previousWeek.rows, 6);
+  assert.equal(previousWeek.days[0].day, '2026-11-23');
+  const tooFar = dateRangeLayout('2027-01-11', '2027-01-16', '2026-12-06');
+  assert.equal(tooFar.title, 'Jan 2027');
+  assert.equal(tooFar.rows, 5);
+  assert.ok(tooFar.days.some(day => day.day === '2027-01-11'));
+  assert.ok(tooFar.days.some(day => day.day === '2027-01-16'));
+  const long = dateRangeLayout('2026-11-14', '2027-01-10', '2026-12-06');
+  assert.equal(long.fallback, true);
+  assert.equal(long.title, 'Dec 2026');
+  assert.equal(long.days.length, 35);
+  assert.equal(long.bands.length, 5);
+  assert.ok(long.bands.every(band => band.x === 0 && band.width === 224));
+  assert.ok(!long.days.some(day => day.day === '2026-11-14' || day.day === '2027-01-10'));
+  const partial = dateRangeLayout('2026-11-25', '2026-12-15', '2026-12-06');
+  assert.equal(partial.bands[0].x, 0);
+  assert.ok(partial.bands.at(-1).width < 224);
+  const openStart = dateRangeLayout(null, '2027-01-08', '2026-12-06');
+  assert.equal(openStart.title, 'Jan 2027');
+  assert.ok(openStart.days.some(day => day.day === '2027-01-08'));
+  const leap = dateRangeLayout(null, '2028-02-29', '2028-02-01');
+  assert.ok(leap.days.some(day => day.day === '2028-02-29'));
+  assert.equal(dateRangeLayout('2026-12-05', '2026-12-05', '2026-12-05').bands.length, 0);
+});
+
+test('date hover waits 800ms, marks today, dismisses on movement, and clicks navigate', () => {
+  let clock = 0, nextTimer = 0, cursor = 0, refCursor = 0;
+  let previewLabel = 'Start';
+  let previewToday = '2026-12-30';
+  let mounted = false;
+  const listeners = new Map();
+  const timers = new Map(), states = [], refs = [], navigated = [];
+  const scope = {
+    setTimeout(action, delay) { const id = ++nextTimer; timers.set(id, { action, at: clock + delay }); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    window: { innerWidth: 1024, innerHeight: 768, addEventListener() {}, removeEventListener() {} }, document: { body: {}, addEventListener: (name, handler) => listeners.set(name, handler), removeEventListener: name => listeners.delete(name) },
+  };
+  function advance(ms) {
+    const target = clock + ms;
+    while (true) {
+      const next = [...timers].sort((a, b) => a[1].at - b[1].at).find(([, timer]) => timer.at <= target);
+      if (!next) break;
+      const [id, timer] = next;
+      clock = timer.at; timers.delete(id); timer.action();
+    }
+    clock = target;
+  }
+  const hooks = { ...React,
+    useState(initial) { const index = cursor++; if (!(index in states)) states[index] = initial; return [states[index], value => { states[index] = value; }]; },
+    useRef(initial) {
+      const index = refCursor++;
+      if (!refs[index]) refs[index] = { current: index === 0 ? { getBoundingClientRect: () => ({ left: 300, top: 200, bottom: 248, width: 180 }) } : initial };
+      return refs[index];
+    },
+    useEffect(effect) { if (!mounted) { mounted = true; effect(); } }, useId: () => 'date-preview', useSyncExternalStore: () => true,
+  };
+  const { StudyDatePreview } = load('src/components/StudyDatePreview.tsx', {
+    react: hooks, 'react-dom': { createPortal: child => child }, '@/lib/study-dashboard-model': model,
+  }, scope);
+  function tree() {
+    cursor = refCursor = 0;
+    return StudyDatePreview({ value: previewLabel === 'Start' ? '2026-12-28T18:00:00Z' : '2027-01-10T18:00:00Z', label: previewLabel, today: previewToday, startValue: '2026-12-28T18:00:00Z', endValue: '2027-01-10T18:00:00Z', onNavigate: day => navigated.push(day) });
+  }
+  const trigger = () => React.Children.toArray(tree().props.children)[0];
+  const html = () => renderToStaticMarkup(tree());
+  trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
+  assert.match(html(), /data-preview-phase="waiting"/);
+  for (let i = 0; i < 9; i++) {
+    advance(80);
+    listeners.get('pointermove')({ pointerType: 'mouse', clientX: 340 + (i % 2 ? 0 : 15), clientY: 220 });
+    assert.match(html(), /data-preview-phase="waiting"/);
+    assert.doesNotMatch(html(), /role="tooltip"/);
+  }
+  advance(79);
+  assert.doesNotMatch(html(), /role="tooltip"/);
+  advance(1);
+  assert.match(html(), /role="tooltip"/); // Movement within the target never resets dwell.
+  trigger().props.onClick();
+  navigated.length = 0;
+  trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
+  advance(799);
+  trigger().props.onPointerLeave();
+  advance(800);
+  assert.doesNotMatch(html(), /role="tooltip"|data-preview-phase/);
+  trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
+  advance(800);
+  assert.match(html(), /data-preview-phase="open"/);
+  assert.match(html(), /role="tooltip"/);
+  assert.match(html(), /Dec 2026/);
+  assert.match(html(), /sd-preview-outside/);
+  assert.match(html(), /data-day="2026-12-28" class="sd-preview-active"/);
+  assert.match(html(), /data-day="2027-01-10" class="sd-preview-other"/);
+  assert.match(html(), /sd-preview-today-number/);
+  assert.doesNotMatch(html(), /class="sd-preview-today"/);
+  assert.doesNotMatch(html(), /sd-preview-key|sd-preview-connector/);
+  assert.match(html(), /sd-preview-range/);
+  trigger().props.onPointerLeave(); // Opening/animation must not cause a leave-event flicker.
+  assert.match(html(), /role="tooltip"/);
+  for (const [clientX, clientY] of [[340, 220], [341, 220], [338, 222], [345, 224], [358, 244], [370, 220], [340, 220]]) {
+    listeners.get('pointermove')({ pointerType: 'mouse', clientX, clientY });
+    assert.match(html(), /role="tooltip"/);
+  }
+  listeners.get('pointermove')({ pointerType: 'mouse', clientX: 371, clientY: 220 });
+  assert.doesNotMatch(html(), /role="tooltip"/);
+  advance(800);
+  assert.doesNotMatch(html(), /role="tooltip"/);
+  trigger().props.onClick();
+  assert.deepEqual(navigated, ['2026-12-28']);
+  assert.doesNotMatch(html(), /role="tooltip"/);
+  trigger().props.onFocus();
+  trigger().props.onClick();
+  advance(800);
+  assert.equal(navigated.length, 2);
+  assert.doesNotMatch(html(), /role="tooltip"/);
+  previewLabel = 'End';
+  trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
+  advance(800);
+  assert.match(html(), /class="sd-preview-month">Dec 2026<\/text>/); // End hover keeps the same month as Start.
+  assert.match(html(), /data-day="2027-01-10" class="sd-preview-active"/);
+  assert.match(html(), /data-day="2026-12-28" class="sd-preview-other"/);
+  trigger().props.onClick();
+  assert.equal(navigated.at(-1), '2027-01-10');
+  previewToday = '2027-01-10';
+  trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
+  advance(800);
+  assert.doesNotMatch(html(), /class="sd-preview-today"/);
+  assert.match(html(), /sd-preview-active-number sd-preview-today-number/);
+  assert.match(html(), /class="sd-preview-month">Jan 2027<\/text>/); // The current month changes with today, not hover.
 });

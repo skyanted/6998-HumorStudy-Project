@@ -4,7 +4,7 @@ import Link, { useLinkStatus } from 'next/link';
 import { ArchiveBoxIcon, CalendarDaysIcon, ChartBarIcon, ClockIcon, FunnelIcon } from '@heroicons/react/24/outline';
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ComponentProps } from 'react';
 import { AccountMenu } from './AccountMenu';
-import { LocalDateTime } from './LocalDateTime';
+import { StudyDatePreview } from './StudyDatePreview';
 import { calendarDay, dashboardStudies, filterStudiesByStatus, studyDueTime, studyPeriod, studyStatus, studyStatusTone, type DashboardStudy, type StudyFilter } from '@/lib/study-dashboard-model';
 import './study-dashboard.css';
 
@@ -40,6 +40,7 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [filters, setFilters] = useState<StudyFilter[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [monthDirection, setMonthDirection] = useState<'next' | 'previous' | null>(null);
   const filterRef = useRef<HTMLDivElement>(null);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
   const cardRefs = useRef(new Map<number, HTMLElement>());
@@ -120,7 +121,18 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
   function changeMonth(delta: number) {
     const date = new Date(monthDate);
     date.setUTCMonth(date.getUTCMonth() + delta);
-    setMonth(date.toISOString().slice(0, 7));
+    showMonth(date.toISOString().slice(0, 7));
+  }
+  function showMonth(nextMonth: string) {
+    if (nextMonth === shownMonth) return;
+    setMonthDirection(nextMonth > shownMonth ? 'next' : 'previous');
+    setMonth(nextMonth);
+  }
+  function openCalendarDay(day: string) {
+    setSelection(day);
+    showMonth(day.slice(0, 7));
+    setFilterOpen(false);
+    setView('calendar');
   }
   function locate(study: DashboardStudy) {
     if (filters.length && !filters.includes(studyStatusTone(studyStatus(study, now)))) setFilters([]);
@@ -184,20 +196,22 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
                 return <article key={study.id} ref={el => { if (el) cardRefs.current.set(study.id, el); else cardRefs.current.delete(study.id); }} className={'glass-panel sd-card' + (selectedId === study.id ? ' sd-selected' : '')}>
                   <div className="sd-card-top"><h2>Study ID: {study.id}</h2><StudyStatusBadge status={status} /></div>
                   <dl className="sd-dates">
-                    <div className="sd-metric"><dt>Total caption</dt><dd>{study.total ?? '—'}</dd></div>
-                    <div className="sd-date"><dt>Start</dt><dd>{study.start_datetime_utc ? <LocalDateTime value={study.start_datetime_utc} /> : 'No start date'}</dd></div>
-                    <div className="sd-date"><dt>End</dt><dd>{study.end_datetime_utc ? <LocalDateTime value={study.end_datetime_utc} /> : 'No end date'}</dd></div>
+                    <div className="sd-metric"><dt>Total captions</dt><dd>{study.total ?? '—'}</dd></div>
+                    <div className="sd-date"><dt>Start</dt><dd>{study.start_datetime_utc ? <StudyDatePreview value={study.start_datetime_utc} label="Start" startValue={study.start_datetime_utc} endValue={study.end_datetime_utc} onNavigate={openCalendarDay} today={today} /> : 'No start date'}</dd></div>
+                    <div className="sd-date"><dt>End</dt><dd>{study.end_datetime_utc ? <StudyDatePreview value={study.end_datetime_utc} label="End" startValue={study.start_datetime_utc} endValue={study.end_datetime_utc} onNavigate={openCalendarDay} today={today} /> : 'No end date'}</dd></div>
                   </dl>
-                  {countKnown ? <>
+                  <div className="sd-card-footer">
+                  <div className="sd-progress-track">{countKnown ? <>
                     <div className="sd-count"><span className="sd-progress-label">Progress</span></div>
                     <div className="sd-bar" role="progressbar" aria-label={'Study ' + study.id + ' progress'} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
                       <span aria-hidden>{pct}%</span><div className="sd-bar-fill" style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }}><span aria-hidden>{pct}%</span></div>
                     </div>
-                  </> : <p className="sd-muted">Progress unavailable</p>}
+                  </> : <p className="sd-muted">Progress unavailable</p>}</div>
                   <div className="sd-card-bottom">
                     {(complete || canStart) ? <Link prefetch={false} className={'sd-action' + (!complete ? ' sd-primary' : '')} href={'/study/' + study.id}>
                       <StudyActionContent label={complete ? 'View stats' : study.startedAt ? 'Continue study' : 'Start study'} />
                     </Link> : <button className="sd-action" disabled>{!study.participationKnown ? 'Unavailable' : status === 'Upcoming' ? 'Upcoming' : 'Study ended'}</button>}
+                  </div>
                   </div>
                 </article>;
               })}</div>
@@ -205,23 +219,23 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
             </>}
           </div>
         </section> : <section className="sd-calendar-layout" aria-label="Study calendar">
-          <div className="glass-panel sd-calendar">
+          <div className="glass-panel sd-calendar" data-direction={monthDirection}>
             <div className="sd-calendar-heading">
-              <div>
+              <div key={shownMonth} className="sd-month-title" aria-live="polite" aria-atomic="true">
                 <span className="sd-year">{monthDate.getUTCFullYear()}</span>
                 <h1>{monthDate.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })}</h1>
               </div>
               <div className="sd-calendar-controls">
-                <button onClick={() => { setMonth(today.slice(0, 7)); setSelection(today); }}>Go Today</button>
+                <button onClick={() => { showMonth(today.slice(0, 7)); setSelection(today); }}>Today</button>
                 <button className="sd-month-nav" aria-label="Previous month" onClick={() => changeMonth(-1)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></button>
                 <button className="sd-month-nav" aria-label="Next month" onClick={() => changeMonth(1)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>
               </div>
             </div>
             <div className="sd-week" aria-hidden>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <span key={day}>{day}</span>)}</div>
-            <div className="sd-days">{days.map(day => {
+            <div className="sd-days" key={shownMonth}>{days.map(day => {
               const count = byDay.get(day)?.length ?? 0;
               const label = day + (count ? `, ${count} ${count === 1 ? 'study' : 'studies'} due` : '');
-              return <button key={day} className={(day.slice(0, 7) !== shownMonth ? 'sd-out ' : '') + (day === selectedDay ? 'sd-day-selected ' : '') + (day === today ? 'sd-today' : '')} aria-current={day === today ? 'date' : undefined} aria-pressed={day === selectedDay} aria-label={label} title={count ? label : undefined} onClick={() => { setSelection(day); setMonth(day.slice(0, 7)); }}>
+              return <button key={day} className={(day.slice(0, 7) !== shownMonth ? 'sd-out ' : '') + (day === selectedDay ? 'sd-day-selected ' : '') + (day === today ? 'sd-today' : '')} aria-current={day === today ? 'date' : undefined} aria-pressed={day === selectedDay} aria-label={label} title={count ? label : undefined} onClick={() => { setSelection(day); showMonth(day.slice(0, 7)); }}>
                 <span className="sd-day-num">{Number(day.slice(-2))}</span>
                 {count > 0 && <span className="sd-dot" aria-hidden><i />{count > 1 && <i />}</span>}
               </button>;
