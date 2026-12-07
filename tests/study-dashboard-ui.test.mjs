@@ -316,12 +316,14 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   assert.match(html(), /role="tooltip"/);
   assert.match(html(), /Dec 2026/);
   assert.match(html(), /sd-preview-outside/);
-  assert.match(html(), /data-day="2026-12-28" class="sd-preview-active"/);
-  assert.match(html(), /data-day="2027-01-10" class="sd-preview-other"/);
+  assert.match(html(), /data-day="2026-12-28" class="sd-preview-endpoint"/);
+  assert.match(html(), /data-day="2027-01-10" class="sd-preview-endpoint"/);
   assert.match(html(), /sd-preview-today-number/);
-  assert.doesNotMatch(html(), /class="sd-preview-today"/);
+  assert.equal((html().match(/class="sd-preview-today"/g) ?? []).length, 1);
   assert.doesNotMatch(html(), /sd-preview-key|sd-preview-connector/);
-  assert.match(html(), /sd-preview-range/);
+  assert.match(html(), /<g class="sd-preview-range"><rect/);
+  assert.match(html(), /data-day="2026-12-30" class="sd-preview-today"/);
+  const startCalendar = html().match(/<svg class="sd-preview-calendar"[\s\S]*?<\/svg>/)[0];
   trigger().props.onPointerLeave(); // Opening/animation must not cause a leave-event flicker.
   assert.match(html(), /role="tooltip"/);
   for (const [clientX, clientY] of [[340, 220], [341, 220], [338, 222], [345, 224], [358, 244], [370, 220], [340, 220]]) {
@@ -344,14 +346,17 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
   advance(800);
   assert.match(html(), /class="sd-preview-month">Dec 2026<\/text>/); // End hover keeps the same month as Start.
-  assert.match(html(), /data-day="2027-01-10" class="sd-preview-active"/);
-  assert.match(html(), /data-day="2026-12-28" class="sd-preview-other"/);
+  assert.match(html(), /data-day="2027-01-10" class="sd-preview-endpoint"/);
+  assert.match(html(), /data-day="2026-12-28" class="sd-preview-endpoint"/);
+  assert.equal(html().match(/<svg class="sd-preview-calendar"[\s\S]*?<\/svg>/)[0], startCalendar); // Hovering either date shows identical endpoint fills.
   trigger().props.onClick();
   assert.equal(navigated.at(-1), '2027-01-10');
   previewToday = '2027-01-10';
   trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
   advance(800);
-  assert.doesNotMatch(html(), /class="sd-preview-today"/);
-  assert.match(html(), /sd-preview-active-number sd-preview-today-number/);
+  assert.equal((html().match(/class="sd-preview-today"/g) ?? []).length, 1);
+  assert.match(html(), /data-day="2027-01-10" class="sd-preview-today"/);
+  assert.doesNotMatch(html(), /data-day="2027-01-10" class="sd-preview-endpoint"/);
+  assert.match(html(), /sd-preview-today-number/);
   assert.match(html(), /class="sd-preview-month">Jan 2027<\/text>/); // The current month changes with today, not hover.
 });

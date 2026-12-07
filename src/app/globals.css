@@ -6,6 +6,7 @@
   --foreground: #fef3c7;
   --muted: rgba(255, 248, 225, 0.75);
   --soft: rgba(255, 245, 204, 0.6);
+  --study-calendar-outside: rgba(255, 245, 204, 0.6);
   --accent: #fbbf24;
   --study-marker: #fbbf24;
   --study-status-surface: #0a0a0a;
@@ -67,6 +68,7 @@
     --foreground: #0f172a;
     --muted: #475569;
     --soft: #6b7280;
+    --study-calendar-outside: #9ca3af;
     --accent: #f59e0b;
   --study-marker: #92400e;
   --study-status-surface: #ffffff;
@@ -118,6 +120,7 @@
   --foreground: #0f172a;
   --muted: #475569;
   --soft: #6b7280;
+  --study-calendar-outside: #9ca3af;
   --accent: #f59e0b;
   --study-marker: #92400e;
   --study-status-surface: #ffffff;
@@ -168,6 +171,7 @@
   --foreground: #fef3c7;
   --muted: rgba(255, 248, 225, 0.75);
   --soft: rgba(255, 245, 204, 0.6);
+  --study-calendar-outside: rgba(255, 245, 204, 0.6);
   --accent: #fbbf24;
   --study-marker: #fbbf24;
   --study-status-surface: #0a0a0a;

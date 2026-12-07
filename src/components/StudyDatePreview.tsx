@@ -188,10 +188,15 @@ export function StudyDatePreview({ value, label, today, startValue, endValue, on
       <svg className="sd-preview-calendar" viewBox={`0 0 224 ${range.height}`} aria-hidden="true">
         <text x="2" y="14" className="sd-preview-month">{range.title}</text>
         {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((letter, index) => <text key={index} x={16 + index * 32} y="34" className="sd-preview-weekday">{letter}</text>)}
-        {range.bands.map((band, index) => <rect key={index} x={band.x} y={band.y} width={band.width} height="24" className="sd-preview-range" />)}
+        {/* Composite the range once so endpoint circles cannot darken half of the band. */}
+        <g className="sd-preview-range">
+          {range.bands.map((band, index) => <rect key={index} x={band.x} y={band.y} width={band.width} height="24" />)}
+          {range.days.filter(item => item.day === startDay || item.day === endDay).map(item => <circle key={item.day} cx={item.x} cy={item.y} r="12" />)}
+        </g>
         {range.days.map(item => <g key={item.day}>
-          {(item.day === startDay || item.day === endDay) && <circle cx={item.x} cy={item.y} r="12" data-day={item.day} className={item.day === day ? 'sd-preview-active' : 'sd-preview-other'} />}
-          <text x={item.x} y={item.y} className={'sd-preview-number' + (item.outside ? ' sd-preview-outside' : '') + (item.day === day && (item.day === startDay || item.day === endDay) ? ' sd-preview-active-number' : '') + (item.day === today ? ' sd-preview-today-number' : '')}>{item.number}</text>
+          {(item.day === startDay || item.day === endDay) && item.day !== today && <circle cx={item.x} cy={item.y} r="12" data-day={item.day} className="sd-preview-endpoint" />}
+          {item.day === today && <circle cx={item.x} cy={item.y} r="12" data-day={item.day} className="sd-preview-today" />}
+          <text x={item.x} y={item.y} className={'sd-preview-number' + (item.outside ? ' sd-preview-outside' : '') + (item.day === today ? ' sd-preview-today-number' : '')}>{item.number}</text>
         </g>)}
       </svg>
       <span className="sr-only">Start: {startDay ?? 'No start date'}. End: {endDay ?? 'No end date'}. Today: {today}.</span>
