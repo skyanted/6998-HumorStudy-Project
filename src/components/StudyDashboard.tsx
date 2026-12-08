@@ -197,8 +197,7 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
                   <div className="sd-card-top"><h2>Study ID: {study.id}</h2><StudyStatusBadge status={status} /></div>
                   <dl className="sd-dates">
                     <div className="sd-metric"><dt>Total captions</dt><dd>{study.total ?? '—'}</dd></div>
-                    <div className="sd-date"><dt>Start</dt><dd>{study.start_datetime_utc ? <StudyDatePreview value={study.start_datetime_utc} label="Start" startValue={study.start_datetime_utc} endValue={study.end_datetime_utc} onNavigate={openCalendarDay} today={today} /> : 'No start date'}</dd></div>
-                    <div className="sd-date"><dt>End</dt><dd>{study.end_datetime_utc ? <StudyDatePreview value={study.end_datetime_utc} label="End" startValue={study.start_datetime_utc} endValue={study.end_datetime_utc} onNavigate={openCalendarDay} today={today} /> : 'No end date'}</dd></div>
+                    <div className="sd-date-range"><dt className="sr-only">Study dates</dt><dd><StudyDatePreview startValue={study.start_datetime_utc} endValue={study.end_datetime_utc} onNavigate={openCalendarDay} today={today} /></dd></div>
                   </dl>
                   <div className="sd-card-footer">
                   <div className="sd-progress-track">{countKnown ? <>

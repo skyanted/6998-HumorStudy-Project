@@ -70,32 +70,35 @@ export function dateRangeLayout(start: string | null, end: string | null, today:
 }
 
 type Props = {
-  value: string;
-  label: 'Start' | 'End';
   today: string;
   startValue: string | null;
   endValue: string | null;
   onNavigate: (day: string) => void;
 };
 
-export function StudyDatePreview({ value, label, today, startValue, endValue, onNavigate }: Props) {
+export function StudyDatePreview({ today, startValue, endValue, onNavigate }: Props) {
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const zone = hydrated ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
-  const date = new Date(value);
-  const day = calendarDay(value, zone);
   const startDay = startValue ? calendarDay(startValue, zone) : null;
   const endDay = endValue ? calendarDay(endValue, zone) : null;
   const range = dateRangeLayout(startDay, endDay, today);
-  const parts = new Intl.DateTimeFormat('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: zone,
-  }).formatToParts(date);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(item => item.type === type)?.value ?? '';
-  // Keep the SSR and first browser render literal; ICU output may differ by runtime.
-  const dateText = hydrated ? `${part('month')} ${part('day')}, ${part('year')}` : day;
-  const timeText = hydrated ? `${part('hour')}:${part('minute')} ${part('dayPeriod').toLowerCase()} ${part('timeZoneName')}` : `${date.toISOString().slice(11, 16)} UTC`;
+  const dates = [{ label: 'Start', value: startValue }, { label: 'End', value: endValue }].map(item => {
+    if (!item.value) return { ...item, day: null, dateText: `No ${item.label.toLowerCase()} date`, timeText: '' };
+    const date = new Date(item.value);
+    const day = calendarDay(item.value, zone);
+    const parts = new Intl.DateTimeFormat('en-US', {
+      month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short', timeZone: zone,
+    }).formatToParts(date);
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(value => value.type === type)?.value ?? '';
+    // Keep the SSR and first browser render literal; ICU output may differ by runtime.
+    return { ...item, day,
+      dateText: hydrated ? `${part('month')} ${part('day')}, ${part('year')}` : day,
+      timeText: hydrated ? `${part('hour')}:${part('minute')} ${part('timeZoneName')}` : `${date.toISOString().slice(11, 16)} UTC`,
+    };
+  });
   const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number; transformOrigin: string } | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const visibleRef = useRef(false);
@@ -129,7 +132,7 @@ export function StudyDatePreview({ value, label, today, startValue, endValue, on
     });
   }
   function scheduleOpen() {
-    if (visibleRef.current || waitingRef.current) return;
+    if ((!startDay && !endDay) || visibleRef.current || waitingRef.current) return;
     cancelOpen();
     waitingRef.current = true;
     setWaiting(true);
@@ -174,16 +177,27 @@ export function StudyDatePreview({ value, label, today, startValue, endValue, on
       document.removeEventListener('pointerdown', onOutside);
     };
   }, []);
+  function renderDate(item: typeof dates[number]) {
+    return <button type="button" className="sd-date-value" data-endpoint={item.label} disabled={!item.day}
+      aria-label={`${item.label}: ${item.dateText}${item.timeText ? ', ' + item.timeText : ''}${item.day ? '. Open calendar' : ''}`}
+      aria-expanded={item.day ? isOpen : undefined} aria-describedby={isOpen ? id : undefined}
+      onClick={() => { if (item.day) { close(); onNavigate(item.day); } }}>
+      <span className="sd-date-label">{item.label}</span>
+      {item.value ? <time dateTime={item.value}><strong>{item.dateText}</strong><span>{item.timeText}</span></time> : <span className="sd-date-missing">{item.dateText}</span>}
+    </button>;
+  }
   return <>
-    <button ref={trigger} type="button" className="sd-date-trigger" data-preview-phase={isOpen ? 'open' : waiting ? 'waiting' : undefined} aria-label={`${label}: ${dateText}, ${timeText}. Open calendar`} aria-expanded={isOpen} aria-describedby={isOpen ? id : undefined}
-      onPointerEnter={event => { if (event.pointerType === 'mouse') { lastPointer.current = { x: event.clientX, y: event.clientY }; scheduleOpen(); } }} onPointerLeave={() => { if (!visibleRef.current) close(); }} onFocus={scheduleOpen} onBlur={close}
-      onClick={() => { close(); onNavigate(day); }}>
-      <time dateTime={value}><strong>{dateText}</strong><span>{timeText}</span></time>
+    <div ref={trigger} role="group" aria-label="Study dates" className="sd-date-trigger" data-preview-phase={isOpen ? 'open' : waiting ? 'waiting' : undefined}
+      onPointerEnter={event => { if (event.pointerType === 'mouse') { lastPointer.current = { x: event.clientX, y: event.clientY }; scheduleOpen(); } }} onPointerLeave={() => { if (!visibleRef.current) close(); }}
+      onFocusCapture={scheduleOpen} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close(); }}>
+      {renderDate(dates[0])}
+      <span className="sd-date-separator" aria-hidden="true" />
+      {renderDate(dates[1])}
       <span className="sd-date-icon" aria-hidden="true">
         <CalendarDaysIcon />
         <svg className="sd-date-dwell" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" pathLength="1" style={{ animationDuration: `${PREVIEW_DELAY}ms` }} /></svg>
       </span>
-    </button>
+    </div>
     {position && createPortal(<div ref={popup} id={id} role="tooltip" className="sd-date-preview" style={position}>
       <svg className="sd-preview-calendar" viewBox={`0 0 224 ${range.height}`} aria-hidden="true">
         <text x="2" y="14" className="sd-preview-month">{range.title}</text>

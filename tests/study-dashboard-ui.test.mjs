@@ -51,7 +51,7 @@ function dashboard(rows = studies) {
     assert.ok(control, 'control must exist');
     control.props[handler](...args);
   }
-  return { html: () => renderToStaticMarkup(tree()), click: predicate => interact(predicate, 'onClick'), change: predicate => interact(predicate, 'onChange'), navigateDate: (label, day) => interact(node => node.type === datePreview.StudyDatePreview && node.props.label === label, 'onNavigate', day) };
+  return { html: () => renderToStaticMarkup(tree()), click: predicate => interact(predicate, 'onClick'), change: predicate => interact(predicate, 'onChange'), navigateDate: day => interact(node => node.type === datePreview.StudyDatePreview, 'onNavigate', day) };
 }
 test('Past shows current term, a colored completed badge and stats link without the completion timestamp', () => {
   const app = dashboard();
@@ -185,18 +185,39 @@ test('calendar navigation crosses years in both directions and Today restores th
 
 test('date preview has deterministic initial markup and preserves the original timestamp', () => {
   const { StudyDatePreview } = datePreview;
-  const html = renderToStaticMarkup(React.createElement(StudyDatePreview, { value: '2027-01-01T02:30:00Z', label: 'End', today: '2026-12-03', startValue: null, endValue: '2027-01-01T02:30:00Z', onNavigate: () => {} }));
+  const html = renderToStaticMarkup(React.createElement(StudyDatePreview, { today: '2026-12-03', startValue: null, endValue: '2027-01-01T02:30:00Z', onNavigate: () => {} }));
   assert.match(html, /End: 2027-01-01, 02:30 UTC. Open calendar/);
   assert.match(html, /dateTime="2027-01-01T02:30:00Z"/);
+  assert.match(html, /data-endpoint="Start" disabled=""/);
+  assert.match(html, /No start date/);
   assert.match(html, /aria-expanded="false"/);
   assert.doesNotMatch(html, /role="tooltip"/);
 });
 
 
+test('hydrated study dates use 24-hour local time including midnight and noon', () => {
+  const { StudyDatePreview } = load('src/components/StudyDatePreview.tsx', {
+    react: { ...React, useSyncExternalStore: () => true }, '@/lib/study-dashboard-model': model,
+  }, {
+    Intl: { DateTimeFormat: function(locales, options) { return new Intl.DateTimeFormat(locales, { timeZone: 'America/New_York', ...options }); } },
+  });
+  for (const [startValue, endValue, startTime, endTime] of [
+    ['2026-12-06T05:00:00Z', '2026-12-07T04:59:00Z', '00:00', '23:59'],
+    ['2026-12-06T14:05:00Z', '2026-12-06T17:00:00Z', '09:05', '12:00'],
+  ]) {
+    const html = renderToStaticMarkup(React.createElement(StudyDatePreview, {
+      startValue, endValue, today: '2026-12-06', onNavigate() {},
+    }));
+    assert.ok(html.includes(`${startTime} EST`));
+    assert.ok(html.includes(`${endTime} EST`));
+    assert.doesNotMatch(html, /\b(?:AM|PM)\b|24:00/i);
+  }
+});
+
 test('clicking either study date opens its exact day in Calendar', () => {
-  for (const [label, day] of [['Start', '2026-11-01'], ['End', '2026-11-20']]) {
+  for (const day of ['2026-11-01', '2026-11-20']) {
     const app = dashboard([studies[0]]);
-    app.navigateDate(label, day);
+    app.navigateDate(day);
     const html = app.html();
     assert.match(html, /aria-label="Study calendar"/);
     assert.ok(html.includes(`aria-pressed="true" aria-label="${day}`));
@@ -287,10 +308,14 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   }, scope);
   function tree() {
     cursor = refCursor = 0;
-    return StudyDatePreview({ value: previewLabel === 'Start' ? '2026-12-28T18:00:00Z' : '2027-01-10T18:00:00Z', label: previewLabel, today: previewToday, startValue: '2026-12-28T18:00:00Z', endValue: '2027-01-10T18:00:00Z', onNavigate: day => navigated.push(day) });
+    return StudyDatePreview({ today: previewToday, startValue: '2026-12-28T18:00:00Z', endValue: '2027-01-10T18:00:00Z', onNavigate: day => navigated.push(day) });
   }
   const trigger = () => React.Children.toArray(tree().props.children)[0];
   const html = () => renderToStaticMarkup(tree());
+  const dateButton = () => React.Children.toArray(trigger().props.children).find(node => node.props?.['data-endpoint'] === previewLabel);
+  assert.equal((html().match(/class="sd-date-trigger"/g) ?? []).length, 1);
+  assert.equal((html().match(/class="sd-date-icon"/g) ?? []).length, 1);
+  assert.equal((html().match(/class="sd-date-value"/g) ?? []).length, 2);
   trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
   assert.match(html(), /data-preview-phase="waiting"/);
   for (let i = 0; i < 9; i++) {
@@ -303,7 +328,7 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   assert.doesNotMatch(html(), /role="tooltip"/);
   advance(1);
   assert.match(html(), /role="tooltip"/); // Movement within the target never resets dwell.
-  trigger().props.onClick();
+  dateButton().props.onClick();
   navigated.length = 0;
   trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
   advance(799);
@@ -334,11 +359,11 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   assert.doesNotMatch(html(), /role="tooltip"/);
   advance(800);
   assert.doesNotMatch(html(), /role="tooltip"/);
-  trigger().props.onClick();
+  dateButton().props.onClick();
   assert.deepEqual(navigated, ['2026-12-28']);
   assert.doesNotMatch(html(), /role="tooltip"/);
-  trigger().props.onFocus();
-  trigger().props.onClick();
+  trigger().props.onFocusCapture();
+  dateButton().props.onClick();
   advance(800);
   assert.equal(navigated.length, 2);
   assert.doesNotMatch(html(), /role="tooltip"/);
@@ -349,7 +374,7 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   assert.match(html(), /data-day="2027-01-10" class="sd-preview-endpoint"/);
   assert.match(html(), /data-day="2026-12-28" class="sd-preview-endpoint"/);
   assert.equal(html().match(/<svg class="sd-preview-calendar"[\s\S]*?<\/svg>/)[0], startCalendar); // Hovering either date shows identical endpoint fills.
-  trigger().props.onClick();
+  dateButton().props.onClick();
   assert.equal(navigated.at(-1), '2027-01-10');
   previewToday = '2027-01-10';
   trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
@@ -359,4 +384,15 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   assert.doesNotMatch(html(), /data-day="2027-01-10" class="sd-preview-endpoint"/);
   assert.match(html(), /sd-preview-today-number/);
   assert.match(html(), /class="sd-preview-month">Jan 2027<\/text>/); // The current month changes with today, not hover.
+  dateButton().props.onClick();
+  trigger().props.onFocusCapture();
+  advance(400);
+  trigger().props.onBlurCapture({ currentTarget: { contains: () => true }, relatedTarget: {} });
+  previewLabel = 'Start';
+  trigger().props.onFocusCapture();
+  assert.equal(timers.size, 1); // Moving focus between the two dates preserves one shared timer.
+  advance(400);
+  assert.equal((html().match(/role="tooltip"/g) ?? []).length, 1);
+  trigger().props.onBlurCapture({ currentTarget: { contains: () => false }, relatedTarget: null });
+  assert.doesNotMatch(html(), /role="tooltip"/);
 });
