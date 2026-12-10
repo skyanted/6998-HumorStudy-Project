@@ -27,11 +27,14 @@ export function currentSemester(now: number) {
   const day = calendarDay(new Date(now).toISOString(), 'America/New_York');
   const year = Number(day.slice(0, 4));
   const month = Number(day.slice(5, 7));
-  const name = month >= 8 ? 'Fall' : month <= 5 ? 'Spring' : 'Summer';
+  // Fall includes January 1–15 of the following calendar year.
+  const fallInJanuary = month === 1 && Number(day.slice(8, 10)) <= 15;
+  const name = month >= 8 || fallInJanuary ? 'Fall' : month <= 5 ? 'Spring' : 'Summer';
+  const termYear = fallInJanuary ? year - 1 : year;
   return {
-    label: `${year} ${name}`,
-    start: `${year}-${name === 'Fall' ? '08' : name === 'Spring' ? '01' : '06'}-01`,
-    end: name === 'Fall' ? `${year + 1}-01-01` : `${year}-${name === 'Spring' ? '06' : '08'}-01`,
+    label: `${termYear} ${name}`,
+    start: name === 'Fall' ? `${termYear}-08-01` : name === 'Spring' ? `${year}-01-16` : `${year}-06-01`,
+    end: name === 'Fall' ? `${termYear + 1}-01-16` : `${year}-${name === 'Spring' ? '06' : '08'}-01`,
   };
 }
 

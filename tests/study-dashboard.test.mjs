@@ -43,9 +43,11 @@ test('completed snapshots survive study edits; absent snapshots stay unknown',as
 test('academic terms change at New York midnight, including summer and year rollover', () => {
   const term = value => model.currentSemester(Date.parse(value));
   assert.equal(term('2026-08-01T03:59:59Z').label, '2026 Summer');
-  assert.deepEqual(term('2026-08-01T04:00:00Z'), { label: '2026 Fall', start: '2026-08-01', end: '2027-01-01' });
+  assert.deepEqual(term('2026-08-01T04:00:00Z'), { label: '2026 Fall', start: '2026-08-01', end: '2027-01-16' });
   assert.equal(term('2027-01-01T04:59:59Z').label, '2026 Fall');
-  assert.deepEqual(term('2027-01-01T05:00:00Z'), { label: '2027 Spring', start: '2027-01-01', end: '2027-06-01' });
+  assert.deepEqual(term('2027-01-01T05:00:00Z'), { label: '2026 Fall', start: '2026-08-01', end: '2027-01-16' });
+  assert.equal(term('2027-01-16T04:59:59.999Z').label, '2026 Fall');
+  assert.deepEqual(term('2027-01-16T05:00:00Z'), { label: '2027 Spring', start: '2027-01-16', end: '2027-06-01' });
   assert.equal(term('2027-06-01T03:59:59Z').label, '2027 Spring');
   assert.equal(term('2027-06-01T04:00:00Z').label, '2027 Summer');
 });
@@ -65,16 +67,25 @@ test('Past and Calendar exclude previous semesters regardless of participation',
   // Deadline decides the term, even for a study that opens before August.
   assert.equal(model.dashboardStudies([dashboard(6, { start_datetime_utc: '2026-07-01', end_datetime_utc: '2026-08-02' })], now).past.length, 1);
 });
-test('semester switching removes the previous Fall while preserving Current and Upcoming logic', () => {
-  const result = model.dashboardStudies([
+test('Fall history includes January 15 and switches at New York midnight without changing Current or Upcoming', () => {
+  const rows = [
     dashboard(1, { end_datetime_utc: '2026-12-31T23:59:59-05:00' }),
-    dashboard(2, { end_datetime_utc: '2027-01-02T00:00:00-05:00' }),
-    dashboard(3, { start_datetime_utc: '2027-01-10T00:00:00-05:00', end_datetime_utc: '2027-01-20T00:00:00-05:00' }),
-    dashboard(4),
-  ], Date.parse('2027-01-03T12:00:00Z'));
-  assert.deepEqual(result.past.map(s => s.id), [2]);
-  assert.deepEqual(result.current.map(s => s.id), [3, 4]);
-  assert.equal(model.studyStatus(result.current[0], Date.parse('2027-01-03T12:00:00Z')), 'Upcoming');
+    dashboard(2, { end_datetime_utc: '2027-01-15T10:00:00-05:00' }),
+    dashboard(3, { end_datetime_utc: '2027-01-16T00:00:00-05:00' }),
+    dashboard(4, { start_datetime_utc: '2027-01-20T00:00:00-05:00', end_datetime_utc: '2027-01-25T00:00:00-05:00' }),
+    dashboard(5),
+  ];
+  const fall = model.dashboardStudies(rows, Date.parse('2027-01-15T23:59:59.999-05:00'));
+  assert.equal(fall.semester.label, '2026 Fall');
+  assert.deepEqual(fall.past.map(s => s.id), [2, 1]);
+  assert.deepEqual(fall.current.map(s => s.id), [3, 4, 5]);
+  const springNow = Date.parse('2027-01-16T12:00:00-05:00');
+  const spring = model.dashboardStudies(rows, springNow);
+  assert.equal(spring.semester.label, '2027 Spring');
+  assert.deepEqual(spring.past.map(s => s.id), [3]);
+  assert.deepEqual(spring.current.map(s => s.id), [4, 5]);
+  assert.equal(model.studyStatus(spring.current[0], springNow), 'Upcoming');
+  assert.deepEqual(spring.calendar.map(s => s.id), [4, 5, 3]);
 });
 test('status colors have a shared meaning and deadlines use local hours and minutes', () => {
   assert.equal(model.studyStatusTone('Completed'), 'completed');
