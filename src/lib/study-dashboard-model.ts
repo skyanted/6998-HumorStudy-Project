@@ -6,9 +6,9 @@ export function studyPeriod(study: DashboardStudy, now: number): 'current' | 'pa
 export function studyStatus(study: DashboardStudy, now: number) {
   if (!study.participationKnown) return 'Status unavailable';
   if (study.startedAt && study.completedAt) return 'Completed';
-  if (studyPeriod(study, now) === 'past') return study.startedAt ? 'Ended · Incomplete' : 'Ended · Not started';
+  if (studyPeriod(study, now) === 'past') return 'Ended';
   if (study.start_datetime_utc && Date.parse(study.start_datetime_utc) > now) return 'Upcoming';
-  return study.startedAt ? 'In progress' : 'Not started';
+  return 'Available';
 }
 export function sortStudies(studies: DashboardStudy[], period: 'current' | 'past') {
   return [...studies].sort((a,b) => {
@@ -49,15 +49,15 @@ export function dashboardStudies(studies: DashboardStudy[], now: number) {
 
 export function studyStatusTone(status: ReturnType<typeof studyStatus>) {
   if (status === 'Completed') return 'completed';
-  if (status === 'Ended · Incomplete' || status === 'Ended · Not started') return 'overdue';
+  if (status === 'Ended') return 'overdue';
   return 'pending';
 }
 
-export type StudyFilter = ReturnType<typeof studyStatusTone>;
+export type StudyFilter = ReturnType<typeof studyStatus>;
 
 export function filterStudiesByStatus(studies: DashboardStudy[], selected: StudyFilter[], now: number) {
   if (!selected.length) return studies;
-  return studies.filter(study => selected.includes(studyStatusTone(studyStatus(study, now))));
+  return studies.filter(study => selected.includes(studyStatus(study, now)));
 }
 
 export function studyDueTime(value: string, zone: string) {

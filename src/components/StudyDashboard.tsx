@@ -11,10 +11,9 @@ import './study-dashboard.css';
 const subscribe = () => () => {};
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const serverZone = () => 'UTC';
-const filterOptions: { value: StudyFilter; label: string }[] = [
-  { value: 'pending', label: 'Available to do' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'overdue', label: 'Ended' },
+const filterOptions: StudyFilter[] = [
+  'Available', 'Upcoming', 'Completed',
+  'Ended', 'Status unavailable',
 ];
 
 type Props = {
@@ -49,6 +48,10 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
   const periodStudies = period === 'current' ? current : past;
   const visible = filterStudiesByStatus(periodStudies, filters, now);
   const noMatches = periodStudies.length > 0 && visible.length === 0;
+  const visibleGroups = period === 'current' ? [
+    { key: 'current', title: null, studies: visible.filter(study => studyStatus(study, now) !== 'Upcoming') },
+    { key: 'upcoming', title: 'Upcoming', studies: visible.filter(study => studyStatus(study, now) === 'Upcoming') },
+  ] : [{ key: 'past', title: null, studies: visible }];
   const byDay = new Map<string, DashboardStudy[]>();
   for (const study of calendar) {
     if (!study.end_datetime_utc) continue;
@@ -135,7 +138,7 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
     setView('calendar');
   }
   function locate(study: DashboardStudy) {
-    if (filters.length && !filters.includes(studyStatusTone(studyStatus(study, now)))) setFilters([]);
+    if (filters.length && !filters.includes(studyStatus(study, now))) setFilters([]);
     setFilterOpen(false);
     setSelectedId(study.id);
     setPeriod(studyPeriod(study, now));
@@ -175,9 +178,9 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
                 Filter
               </button>
               {filterOpen && <div className="sd-filter-options" id="study-filter-options" role="group" aria-label="Study status filters">
-                {filterOptions.map(option => <label className="sd-filter-option" key={option.value}>
-                  <input type="checkbox" value={option.value} checked={filters.includes(option.value)} onChange={() => toggleFilter(option.value)} />
-                  <span className="sd-badge sd-filter-status" data-tone={option.value}>{option.label}</span>
+                {filterOptions.filter(option => option !== 'Status unavailable' || periodStudies.some(study => !study.participationKnown)).map(option => <label className="sd-filter-option" key={option}>
+                  <input type="checkbox" value={option} checked={filters.includes(option)} onChange={() => toggleFilter(option)} />
+                  <StudyStatusBadge status={option} className="sd-filter-status" />
                 </label>)}
               </div>}
             </div>
@@ -187,7 +190,9 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
               <h2>{noMatches ? (period === 'past' ? `No matching studies for ${semester.label}` : 'No matching studies') : (period === 'current' ? 'No current studies' : `No past studies for ${semester.label}`)}</h2>
               {noMatches && <button onClick={clearFilters}>Clear filters</button>}
             </div> : <>
-              <div className="sd-card-list">{visible.map(study => {
+              {visibleGroups.filter(group => group.studies.length > 0).map(group => <section key={group.key} className={'sd-study-group' + (group.key === 'upcoming' ? ' sd-upcoming' : '')} aria-label={group.title ?? (period === 'current' ? 'Current studies' : 'Past studies')}>
+              {group.title && <h2 className="sd-group-title">{group.title}</h2>}
+              <div className="sd-card-list">{group.studies.map(study => {
                 const status = studyStatus(study, now);
                 const complete = status === 'Completed';
                 const countKnown = study.total !== null && study.reviewed !== null;
@@ -214,6 +219,7 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
                   </div>
                 </article>;
               })}</div>
+              </section>)}
               {period === 'past' && <p className="sd-semester">{semester.label} records</p>}
             </>}
           </div>
@@ -241,7 +247,7 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
             })}</div>
           </div>
           <aside className="sd-day-studies">
-            <h2>Due on {new Date(selectedDay + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', timeZone: 'UTC' })}</h2>
+            <h2><span className="sd-due-label">Due</span> on {new Date(selectedDay + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', timeZone: 'UTC' })}</h2>
             {dayStudies.length ? dayStudies.map(study => <button className="glass-panel sd-day-study" key={study.id} onClick={() => locate(study)}>
               <span className="sd-day-study-top"><strong>Study {study.id}</strong><StudyStatusBadge status={studyStatus(study, now)} /></span>
               <small><time dateTime={study.end_datetime_utc!}>{studyDueTime(study.end_datetime_utc!, zone)}</time></small>
@@ -253,8 +259,8 @@ export function StudyDashboard({ studies, error, progressError, now: initialNow,
   </div>;
 }
 
-function StudyStatusBadge({ status }: { status: ReturnType<typeof studyStatus> }) {
-  return <span className="sd-badge" data-tone={studyStatusTone(status)}>{status}</span>;
+function StudyStatusBadge({ status, className = '' }: { status: ReturnType<typeof studyStatus>; className?: string }) {
+  return <span className={'sd-badge' + (className ? ' ' + className : '')} data-tone={studyStatusTone(status)}>{status}</span>;
 }
 
 function TransitionButton({ children, onClick, disabled, ...props }: Omit<ComponentProps<'button'>, 'onClick'> & { onClick: () => void }) {

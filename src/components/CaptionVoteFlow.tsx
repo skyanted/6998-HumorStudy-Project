@@ -11,6 +11,7 @@ import {
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { endStudy, startStudy } from "@/app/study/actions";
 import type { StudyParticipation } from "@/lib/study-participation";
 import type { StudyStats } from "@/lib/study-stats";
@@ -1662,6 +1663,9 @@ function StudyStartPage({ onStart, pending, hasStarted }: {
             className="mt-2 rounded-xl bg-[var(--accent)] px-5 py-3 text-base font-semibold text-[var(--accent-contrast)] disabled:cursor-wait disabled:opacity-60">
             {pending ? "Starting…" : hasStarted ? "Continue Study" : "Start Study"}
           </button>
+          <Link href="/" className="self-center rounded-md px-3 py-2 text-sm font-semibold text-[var(--foreground)] underline decoration-[var(--panel-border)] underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">
+            Back to studies
+          </Link>
         </div>
       </div>
     </div>

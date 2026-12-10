@@ -59,7 +59,7 @@ test('Past shows current term, a colored completed badge and stats link without 
   const html = app.html();
   assert.match(html, /2026 Fall records/);
   assert.match(html, /data-tone="completed">Completed/);
-  assert.match(html, /data-tone="overdue">Ended · Incomplete/);
+  assert.match(html, /data-tone="overdue">Ended/);
   assert.match(html, /href="\/study\/2"/);
   assert.doesNotMatch(html, /href="\/study\/3"/);
   assert.doesNotMatch(html, new RegExp(completedAt));
@@ -77,11 +77,11 @@ test('Calendar shows due time, shared badge tones and locates the matching Past 
   app.click(node => node.props?.['aria-pressed'] === false && node.props['aria-label'] === 'Calendar');
   app.click(node => node.props?.['aria-label'] === '2026-11-12, 2 studies due');
   const html = app.html();
-  assert.match(html, /Due on .*Thu, November 12/);
-  assert.match(html, />4:10 pm<\/time>/);
-  assert.match(html, />11:59 pm<\/time>/);
+  assert.match(html, /sd-due-label">Due<\/span> on Thu, November 12/);
+  assert.match(html, /<small><time[^>]*>4:10 pm<\/time>/);
+  assert.match(html, /<small><time[^>]*>11:59 pm<\/time>/);
   assert.match(html, /data-tone="completed">Completed/);
-  assert.match(html, /data-tone="overdue">Ended · Incomplete/);
+  assert.match(html, /data-tone="overdue">Ended/);
   assert.doesNotMatch(html, /↗/);
   app.click(node => node.props?.className === 'glass-panel sd-day-study' && node.props.children[0].props.children[0].props.children[1] === 3);
   const progress = app.html();
@@ -93,48 +93,72 @@ const studyIds = html => [...html.matchAll(/Study ID: (\d+)<\/h2>/g)].map(match 
 const filterToggle = node => node.props?.className === 'sd-filter-toggle';
 const filterInput = value => node => node.type === 'input' && node.props.value === value;
 
-test('Filter supports multiple categories, counts selected options and defaults back to all', () => {
+test('Filter names match card statuses and selections form a union', () => {
   const app = dashboard([...studies, row(6, { startedAt: '2026-11-10T12:00:00Z', completedAt, reviewed: 6 })]);
   assert.deepEqual(studyIds(app.html()), [1, 6, 5]);
   assert.doesNotMatch(app.html(), /class="sd-filter-count"/);
   app.click(filterToggle);
   const options = app.html();
-  assert.match(options, /Study status filters/);
-  assert.match(options, /data-tone="pending">Available to do/);
-  assert.match(options, /data-tone="completed">Completed/);
-  assert.match(options, /data-tone="overdue">Ended/);
-  app.change(filterInput('pending'));
-  assert.deepEqual(studyIds(app.html()), [1, 5]);
+  for (const label of ['Available', 'Upcoming', 'Completed', 'Ended']) {
+    assert.ok(options.includes(`value="${label}"`));
+    assert.ok(options.includes(`data-tone="${model.studyStatusTone(label)}">${label}</span>`));
+  }
+  assert.doesNotMatch(options, /Available to do|value="Status unavailable"/);
+  app.change(filterInput('Available'));
+  assert.deepEqual(studyIds(app.html()), [1]);
   assert.match(app.html(), /aria-label="Filter studies, 1 selected"/);
-  app.change(filterInput('completed'));
-  assert.deepEqual(studyIds(app.html()), [1, 6, 5]);
+  app.change(filterInput('Upcoming'));
+  assert.deepEqual(studyIds(app.html()), [1, 5]);
   assert.match(app.html(), /class="sd-filter-count" aria-hidden="true">2<\/span>/);
-  app.change(filterInput('pending'));
+  app.change(filterInput('Completed'));
+  assert.deepEqual(studyIds(app.html()), [1, 6, 5]);
+  app.change(filterInput('Available'));
+  app.change(filterInput('Upcoming'));
   assert.deepEqual(studyIds(app.html()), [6]);
-  app.change(filterInput('completed'));
+  assert.doesNotMatch(app.html(), /class="sd-group-title"/);
+  app.change(filterInput('Completed'));
   assert.deepEqual(studyIds(app.html()), [1, 6, 5]);
   assert.doesNotMatch(app.html(), /class="sd-filter-count"/);
 });
-test('red filter includes both expired incomplete states and tab switching clears filters', () => {
+test('Ended combines both expired unfinished states and tab switching clears filters', () => {
   const app = dashboard([...studies, row(7, { end_datetime_utc: '2026-11-14T22:00:00Z' })]);
   app.click(node => node.props?.id === 'tab-past');
   app.click(filterToggle);
-  app.change(filterInput('overdue'));
+  app.change(filterInput('Ended'));
   assert.deepEqual(studyIds(app.html()), [7, 3]);
   assert.match(app.html(), /2026 Fall records/);
   app.click(node => node.props?.id === 'tab-current');
   assert.deepEqual(studyIds(app.html()), [1, 5]);
   assert.doesNotMatch(app.html(), /Study status filters|class="sd-filter-count"/);
   app.click(filterToggle);
-  app.change(filterInput('pending'));
+  app.change(filterInput('Available'));
   app.click(node => node.props?.id === 'tab-past');
   assert.deepEqual(studyIds(app.html()), [7, 3, 2]);
   assert.doesNotMatch(app.html(), /Study status filters|class="sd-filter-count"/);
 });
+test('Current places Upcoming below other cards and retains deadline order within each group', () => {
+  const app = dashboard([
+    row(11, { start_datetime_utc: '2026-11-17T12:00:00Z', end_datetime_utc: '2026-11-19T12:00:00Z' }),
+    row(10, { end_datetime_utc: '2026-11-23T12:00:00Z' }),
+    studies[4], studies[0],
+  ]);
+  const html = app.html();
+  assert.deepEqual(studyIds(html), [1, 10, 11, 5]);
+  assert.equal((html.match(/class="sd-group-title">Upcoming/g) ?? []).length, 1);
+  assert.ok(html.indexOf('Study ID: 10') < html.indexOf('class="sd-group-title"'));
+  assert.ok(html.indexOf('class="sd-group-title"') < html.indexOf('Study ID: 11'));
+  app.click(filterToggle);
+  app.change(filterInput('Upcoming'));
+  assert.deepEqual(studyIds(app.html()), [11, 5]);
+  assert.match(app.html(), /class="sd-group-title">Upcoming/);
+  assert.doesNotMatch(app.html(), /No current studies/);
+  app.click(node => node.props?.id === 'tab-past');
+  assert.doesNotMatch(app.html(), /class="sd-group-title"/);
+});
 test('empty filtered results offer clear filters without confusing them with an empty semester', () => {
   const app = dashboard();
   app.click(filterToggle);
-  app.change(filterInput('overdue'));
+  app.change(filterInput('Ended'));
   assert.match(app.html(), /No matching studies/);
   assert.doesNotMatch(app.html(), /No current studies/);
   app.click(node => node.type === 'button' && node.props.children === 'Clear filters');
@@ -142,13 +166,13 @@ test('empty filtered results offer clear filters without confusing them with an 
   assert.doesNotMatch(app.html(), /class="sd-filter-count"/);
   app.click(node => node.props?.id === 'tab-past');
   app.click(filterToggle);
-  app.change(filterInput('pending'));
+  app.change(filterInput('Available'));
   assert.match(app.html(), /No matching studies for 2026 Fall/);
 });
 test('Calendar remains unfiltered and clears excluding filters when locating a study', () => {
   const app = dashboard();
   app.click(filterToggle);
-  app.change(filterInput('pending'));
+  app.change(filterInput('Available'));
   app.click(node => node.props?.['aria-pressed'] === false && node.props['aria-label'] === 'Calendar');
   assert.doesNotMatch(app.html(), /sd-filter-toggle/);
   app.click(node => node.props?.['aria-label'] === '2026-11-12, 2 studies due');
@@ -272,7 +296,7 @@ test('preview shows a complete month, at most one extra week, and clipped bands 
   assert.equal(dateRangeLayout('2026-12-05', '2026-12-05', '2026-12-05').bands.length, 0);
 });
 
-test('date hover waits 800ms, marks today, dismisses on movement, and clicks navigate', () => {
+test('date hover waits 530ms, marks today, dismisses on movement, and clicks navigate', () => {
   let clock = 0, nextTimer = 0, cursor = 0, refCursor = 0;
   let previewLabel = 'Start';
   let previewToday = '2026-12-30';
@@ -318,8 +342,9 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   assert.equal((html().match(/class="sd-date-value"/g) ?? []).length, 2);
   trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
   assert.match(html(), /data-preview-phase="waiting"/);
+  assert.match(html(), /animation-duration:530ms/);
   for (let i = 0; i < 9; i++) {
-    advance(80);
+    advance(50);
     listeners.get('pointermove')({ pointerType: 'mouse', clientX: 340 + (i % 2 ? 0 : 15), clientY: 220 });
     assert.match(html(), /data-preview-phase="waiting"/);
     assert.doesNotMatch(html(), /role="tooltip"/);
@@ -331,12 +356,12 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   dateButton().props.onClick();
   navigated.length = 0;
   trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
-  advance(799);
+  advance(529);
   trigger().props.onPointerLeave();
-  advance(800);
+  advance(530);
   assert.doesNotMatch(html(), /role="tooltip"|data-preview-phase/);
   trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
-  advance(800);
+  advance(530);
   assert.match(html(), /data-preview-phase="open"/);
   assert.match(html(), /role="tooltip"/);
   assert.match(html(), /Dec 2026/);
@@ -357,19 +382,19 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   }
   listeners.get('pointermove')({ pointerType: 'mouse', clientX: 371, clientY: 220 });
   assert.doesNotMatch(html(), /role="tooltip"/);
-  advance(800);
+  advance(530);
   assert.doesNotMatch(html(), /role="tooltip"/);
   dateButton().props.onClick();
   assert.deepEqual(navigated, ['2026-12-28']);
   assert.doesNotMatch(html(), /role="tooltip"/);
   trigger().props.onFocusCapture();
   dateButton().props.onClick();
-  advance(800);
+  advance(530);
   assert.equal(navigated.length, 2);
   assert.doesNotMatch(html(), /role="tooltip"/);
   previewLabel = 'End';
   trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
-  advance(800);
+  advance(530);
   assert.match(html(), /class="sd-preview-month">Dec 2026<\/text>/); // End hover keeps the same month as Start.
   assert.match(html(), /data-day="2027-01-10" class="sd-preview-endpoint"/);
   assert.match(html(), /data-day="2026-12-28" class="sd-preview-endpoint"/);
@@ -378,7 +403,7 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   assert.equal(navigated.at(-1), '2027-01-10');
   previewToday = '2027-01-10';
   trigger().props.onPointerEnter({ pointerType: 'mouse', clientX: 340, clientY: 220 });
-  advance(800);
+  advance(530);
   assert.equal((html().match(/class="sd-preview-today"/g) ?? []).length, 1);
   assert.match(html(), /data-day="2027-01-10" class="sd-preview-today"/);
   assert.doesNotMatch(html(), /data-day="2027-01-10" class="sd-preview-endpoint"/);
@@ -386,12 +411,12 @@ test('date hover waits 800ms, marks today, dismisses on movement, and clicks nav
   assert.match(html(), /class="sd-preview-month">Jan 2027<\/text>/); // The current month changes with today, not hover.
   dateButton().props.onClick();
   trigger().props.onFocusCapture();
-  advance(400);
+  advance(265);
   trigger().props.onBlurCapture({ currentTarget: { contains: () => true }, relatedTarget: {} });
   previewLabel = 'Start';
   trigger().props.onFocusCapture();
   assert.equal(timers.size, 1); // Moving focus between the two dates preserves one shared timer.
-  advance(400);
+  advance(265);
   assert.equal((html().match(/role="tooltip"/g) ?? []).length, 1);
   trigger().props.onBlurCapture({ currentTarget: { contains: () => false }, relatedTarget: null });
   assert.doesNotMatch(html(), /role="tooltip"/);

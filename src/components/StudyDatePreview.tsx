@@ -8,7 +8,7 @@ import { calendarDay } from '@/lib/study-dashboard-model';
 const subscribe = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
-const PREVIEW_DELAY = 800;
+const PREVIEW_DELAY = 530;
 const DISMISS_DISTANCE = 30;
 type Point = { x: number; y: number };
 
@@ -191,7 +191,6 @@ export function StudyDatePreview({ today, startValue, endValue, onNavigate }: Pr
       onPointerEnter={event => { if (event.pointerType === 'mouse') { lastPointer.current = { x: event.clientX, y: event.clientY }; scheduleOpen(); } }} onPointerLeave={() => { if (!visibleRef.current) close(); }}
       onFocusCapture={scheduleOpen} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close(); }}>
       {renderDate(dates[0])}
-      <span className="sd-date-separator" aria-hidden="true" />
       {renderDate(dates[1])}
       <span className="sd-date-icon" aria-hidden="true">
         <CalendarDaysIcon />
@@ -210,7 +209,7 @@ export function StudyDatePreview({ today, startValue, endValue, onNavigate }: Pr
         {range.days.map(item => <g key={item.day}>
           {(item.day === startDay || item.day === endDay) && item.day !== today && <circle cx={item.x} cy={item.y} r="12" data-day={item.day} className="sd-preview-endpoint" />}
           {item.day === today && <circle cx={item.x} cy={item.y} r="12" data-day={item.day} className="sd-preview-today" />}
-          <text x={item.x} y={item.y} className={'sd-preview-number' + (item.outside ? ' sd-preview-outside' : '') + (item.day === today ? ' sd-preview-today-number' : '')}>{item.number}</text>
+          <text x={item.x} y={item.y} dy="-0.04em" className={'sd-preview-number' + (item.outside ? ' sd-preview-outside' : '') + (item.day === today ? ' sd-preview-today-number' : '')}>{item.number}</text>
         </g>)}
       </svg>
       <span className="sr-only">Start: {startDay ?? 'No start date'}. End: {endDay ?? 'No end date'}. Today: {today}.</span>

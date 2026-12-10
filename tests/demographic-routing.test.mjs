@@ -345,6 +345,7 @@ function createScenario({
   imports["@/lib/study-dashboard"] = loadModule("src/lib/study-dashboard.ts", {"./study-stats":statsModule});
   imports["./AccountMenu"] = { AccountMenu: NullComponent };
   imports["./LocalDateTime"] = imports["@/components/LocalDateTime"];
+  imports["./StudyDatePreview"] = loadModule("src/components/StudyDatePreview.tsx", imports);
   imports["./study-dashboard.css"] = {};
   imports["@/components/StudyDashboard"] = loadModule("src/components/StudyDashboard.tsx", imports);
   return {
@@ -490,7 +491,7 @@ test("home lists public active studies after demographics and links to each stud
   assert.match(html, /Study ID: (?:<!-- -->)?5</);
   assert.doesNotMatch(html, /Description for study 1/);
   assert.deepEqual([...html.matchAll(/dateTime="([^"]+)"/g)].map((match) => match[1]), [past, future, future]);
-  assert.match(html, /UTC<\/time>/);
+  assert.match(html, /UTC<\/span><\/time>/);
   assert.match(html, /No start date/);
   assert.match(html, /No end date/);
   assert.deepEqual([...html.matchAll(/href="(\/study\/\d+)"/g)].map((match) => match[1]), ["/study/1", "/study/5"]);
@@ -565,9 +566,12 @@ test("home marks only the current user's started-and-ended studies Completed", a
   const html = renderToStaticMarkup(await scenario.home({}));
   const cards = [...html.matchAll(/<article[^>]*>(.*?)<\/article>/g)].map((match) => match[1]);
   assert.match(cards[0], /Completed/);
-  assert.match(cards[1], /In progress/);
+  assert.match(cards[1], /Available/);
+  assert.match(cards[1], /Continue study/);
   assert.doesNotMatch(cards[1], /Completed/);
-  assert.doesNotMatch(cards[2], /Completed|In progress/);
+  assert.match(cards[2], /Available/);
+  assert.match(cards[2], /Start study/);
+  assert.doesNotMatch(cards[2], /Completed|Continue study/);
 });
 
 test("reopening a completed study shows saved stats without loading captions or offering start/end", async () => {

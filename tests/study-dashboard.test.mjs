@@ -12,8 +12,8 @@ test('deadline boundaries, unbounded studies and completion are independent',()=
  assert.equal(model.studyPeriod(dashboard(1,{end_datetime_utc:new Date(now).toISOString()}),now),'current');
  assert.equal(model.studyPeriod(dashboard(1,{end_datetime_utc:new Date(now-1).toISOString()}),now),'past');
  assert.equal(model.studyPeriod(dashboard(1),now),'current');
- assert.equal(model.studyStatus(dashboard(1,{reviewed:10}),now),'Not started');
- assert.equal(model.studyStatus(dashboard(1,{startedAt:'2026-11-01',reviewed:10}),now),'In progress');
+ assert.equal(model.studyStatus(dashboard(1,{reviewed:10}),now),'Available');
+ assert.equal(model.studyStatus(dashboard(1,{startedAt:'2026-11-01',reviewed:10}),now),'Available');
  assert.equal(model.studyStatus(dashboard(1,{startedAt:'2026-11-01',completedAt:'2026-11-02'}),now),'Completed');
  assert.equal(model.studyStatus(dashboard(1,{participationKnown:false}),now),'Status unavailable');
 });
@@ -78,9 +78,9 @@ test('semester switching removes the previous Fall while preserving Current and 
 });
 test('status colors have a shared meaning and deadlines use local hours and minutes', () => {
   assert.equal(model.studyStatusTone('Completed'), 'completed');
-  assert.equal(model.studyStatusTone('In progress'), 'pending');
-  assert.equal(model.studyStatusTone('Ended · Incomplete'), 'overdue');
-  assert.notEqual(model.studyStatusTone('Not started'), model.studyStatusTone('Completed'));
+  assert.equal(model.studyStatusTone('Available'), 'pending');
+  assert.equal(model.studyStatusTone('Ended'), 'overdue');
+  assert.notEqual(model.studyStatusTone('Available'), model.studyStatusTone('Completed'));
   assert.equal(model.studyDueTime('2026-11-13T04:59:00Z', 'America/New_York'), '11:59 pm');
   assert.equal(model.studyDueTime('2026-11-12T21:10:00Z', 'America/New_York'), '4:10 pm');
   assert.equal(model.studyDueTime('2026-11-12T21:10:00Z', 'Asia/Shanghai'), '5:10 am');
@@ -89,10 +89,8 @@ test('status colors have a shared meaning and deadlines use local hours and minu
 test('all statuses use exactly three colors, with completion winning over expiry', () => {
   const cases = [
     ['Completed', 'completed'],
-    ['Ended · Incomplete', 'overdue'],
-    ['Ended · Not started', 'overdue'],
-    ['Not started', 'pending'],
-    ['In progress', 'pending'],
+    ['Ended', 'overdue'],
+    ['Available', 'pending'],
     ['Upcoming', 'pending'],
     ['Status unavailable', 'pending'],
   ];
@@ -112,10 +110,13 @@ test('status filtering forms a union, preserves order and leaves the source unch
     dashboard(5, { start_datetime_utc: '2026-11-20' }),
   ];
   assert.deepEqual(model.filterStudiesByStatus(rows, [], now).map(s => s.id), [1, 2, 3, 4, 5]);
-  assert.deepEqual(model.filterStudiesByStatus(rows, ['pending'], now).map(s => s.id), [1, 5]);
-  assert.deepEqual(model.filterStudiesByStatus(rows, ['completed'], now).map(s => s.id), [2]);
-  assert.deepEqual(model.filterStudiesByStatus(rows, ['overdue'], now).map(s => s.id), [3, 4]);
-  assert.deepEqual(model.filterStudiesByStatus(rows, ['completed', 'overdue'], now).map(s => s.id), [2, 3, 4]);
-  assert.deepEqual(model.filterStudiesByStatus(rows, ['pending', 'completed', 'overdue'], now).map(s => s.id), [1, 2, 3, 4, 5]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['Available', 'Upcoming'], now).map(s => s.id), [1, 5]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['Completed'], now).map(s => s.id), [2]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['Ended'], now).map(s => s.id), [3, 4]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['Completed', 'Ended'], now).map(s => s.id), [2, 3, 4]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['Available', 'Upcoming', 'Completed', 'Ended'], now).map(s => s.id), [1, 2, 3, 4, 5]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['Available'], now).map(s => s.id), [1]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['Upcoming'], now).map(s => s.id), [5]);
+  assert.deepEqual(model.filterStudiesByStatus(rows, ['Ended'], now).map(s => s.id), [3, 4]);
   assert.deepEqual(rows.map(s => s.id), [1, 2, 3, 4, 5]);
 });
